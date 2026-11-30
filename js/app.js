@@ -663,15 +663,21 @@
     if (!/\.xlsx$/i.test(fileName)) { add('파일 형식', 'fail', '파일 형식이 맞지 않습니다. 배정받은 엑셀(.xlsx) 파일을 올려주세요.'); return { ok: false, checks: checks }; }
     add('파일 형식', 'pass', '.xlsx');
     // 열 제목이 양식과 같은 시트를 전부 읽는다 (개인 파일 '피드백' 시트 · 사람별 시트 · 합본 시트). 나머지 시트(상세·요약 등)는 무시.
-    var used = [], orderBad = [], rows = [], header = FB_HEADERS.slice();
+    var used = [], orderBad = [], invalidSheets = [], rows = [], header = FB_HEADERS.slice();
     wb.SheetNames.forEach(function (name) {
       var aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
       var hdr = (aoa[0] || []).map(function (c) { return String(c).trim(); });
-      if (!FB_HEADERS.every(function (c) { return hdr.indexOf(c) >= 0; })) return;
+      var nonempty = aoa.some(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
+      if (!nonempty) return;
+      if (!FB_HEADERS.every(function (c) { return hdr.indexOf(c) >= 0; })) { invalidSheets.push(name); return; }
+      var extra = aoa.some(function (r) { return r.slice(FB_HEADERS.length).some(function (c) { return String(c).trim() !== ''; }); });
+      var formula = Object.keys(wb.Sheets[name]).some(function (key) { return key.charAt(0) !== '!' && !!wb.Sheets[name][key].f; });
+      if (extra || formula) { invalidSheets.push(name + (formula ? ' (수식 포함)' : ' (추가 열 포함)')); return; }
       if (!FB_HEADERS.every(function (c, i) { return hdr[i] === c; })) { orderBad.push(name); return; }
       used.push(name);
       aoa.slice(1).forEach(function (r, k) { if (r.some(function (c) { return String(c).trim() !== ''; })) rows.push({ r: r.slice(0, FB_HEADERS.length), where: name + ' ' + (k + 2) + '행' }); });
     });
+    if (invalidSheets.length) { add('양식', 'fail', '최신 EXE에서 생성한 7열 피드백 양식만 제출할 수 있습니다. 확인할 시트: ' + invalidSheets.join(', ')); return { ok: false, checks: checks }; }
     if (orderBad.length) { add('열 제목', 'fail', '양식이 다릅니다. 열 순서가 바뀐 시트: ' + orderBad.join(', ') + '. 원본 양식의 순서를 유지해 주세요.'); return { ok: false, checks: checks }; }
     if (!used.length) { add('시트', 'fail', "양식 시트를 찾을 수 없습니다. 1행 열 제목이 양식과 같은 시트가 없습니다. (있는 시트: " + wb.SheetNames.join(', ') + ')'); return { ok: false, checks: checks }; }
     add('시트', 'pass', used.length === 1 ? used[0] : used.length + '개 시트 (' + used.slice(0, 4).join(', ') + (used.length > 4 ? ' …' : '') + ')');
