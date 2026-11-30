@@ -8,7 +8,7 @@ DB.setToken = function (t) { try { if (t) sessionStorage.setItem('db_token', t);
 
 /** Apps Script 웹앱 호출. text/plain 으로 보내 CORS preflight 를 피한다. */
 DB.api = async function (action, payload) {
-  var body = JSON.stringify(Object.assign({ action: action, token: DB.token() }, payload || {}));
+  var body = JSON.stringify(Object.assign({ token: DB.token() }, payload || {}, { action: action })   /* action 은 맨 뒤 — payload 에 같은 이름이 있어도 API 이름이 덮이지 않게 */);
   var res;
   var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, DB.TIMEOUT_MS) : null;
