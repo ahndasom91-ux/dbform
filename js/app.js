@@ -689,7 +689,10 @@
       byNo[no].rows.push(r);
       if (!d && !res && !m) { byNo[no].empty++; return; }
       byNo[no].filled++;
-      if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) badD.push(x.where);
+      if (d) {
+        var date = new Date(d + 'T00:00:00Z');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== d) badD.push(x.where);
+      }
       if (res && FB_RESULTS.indexOf(res) < 0) badR.push(x.where);
     });
     function few(a) { return a.slice(0, 4).join(', ') + (a.length > 4 ? ' 외 ' + (a.length - 4) : ''); }
@@ -747,7 +750,7 @@
     var v = S.fbValidation; if (!v || !v.file) return;
     var btn = $('f-submit'); btn.disabled = true; btn.textContent = '업로드 중…';
     try {
-      var r = await call('feedback.submit', { rows: v.aoa, file: { name: v.file.name, base64: await DB.fileToBase64(v.file) } });
+      var r = await call('feedback.submit', { file: { name: v.file.name, base64: await DB.fileToBase64(v.file) } });
       S.fbValidation = null;
       var n = (r.people || []).length;
       if (n > 1) toast(n + '명 분 제출되었습니다 (' + r.people.map(function (x) { return x.name + ' ' + x.filled + '/' + x.rows; }).join(', ') + ')' + (r.skipped && r.skipped.length ? ' · ' + r.skipped.length + '명 제외' : ''), 'ok');
@@ -911,7 +914,7 @@
       '<input id="c-form" class="mono" value="' + esc(A.cfg.form_file_id || '') + '" placeholder="Drive 파일 ID (링크의 /d/ 와 /view 사이)"></div>' +
       '<div class="row3"><div class="field"><label for="c-regions">희망지역 목록 (쉼표, 표시 순서)</label><input id="c-regions" value="' + esc(A.cfg.regions || REGIONS.join(',')) + '"></div>' +
       '<div class="field"><label for="c-qty">기본 배정수량</label><input id="c-qty" class="mono" inputmode="numeric" value="' + esc(A.cfg.apply_qty_default || '13') + '"></div>' +
-      '<div class="field"><label for="c-qtyrules">직책별 수량 (직책=수량, 쉼표)</label><input id="c-qtyrules" class="mono" value="' + esc(A.cfg.apply_qty_rules || '') + '" placeholder="예: SL=20,지점장=0"></div></div>' +
+      '<div class="field"><label>수량 적용 기준</label><p class="helper">직책과 관계없이 모든 신청자에게 설정한 수량을 동일하게 적용합니다.</p></div></div>' +
       '<div class="row3"><div class="field"><label for="c-to">본부 TO 기본값 (명)</label><input id="c-to" class="mono" inputmode="numeric" value="' + esc(A.cfg.hq_to_default || '10') + '"></div>' +
       '<div class="field"><label for="c-torules">본부별 TO 예외 (본부명=수, 쉼표)</label><input id="c-torules" value="' + esc(A.cfg.hq_to_rules || '') + '" placeholder="예: 리치본부=12"></div>' +
       '<div class="field"><label for="c-hqlist">본부 드롭다운에 추가할 본부명 (쉼표)</label><input id="c-hqlist" value="' + esc(A.cfg.hq_list || '') + '" placeholder="명단에 없는 본부를 미리 등록"></div></div>' +
@@ -920,8 +923,8 @@
       '<div class="row2"><div class="field"><label for="c-fopen">피드백 접수 시작</label><input id="c-fopen" type="date" value="' + esc(A.cfg.feedback_open || '') + '"></div><div class="field"><label for="c-fclose">피드백 접수 종료</label><input id="c-fclose" type="date" value="' + esc(A.cfg.feedback_close || '') + '"></div></div>' +
       '<p class="helper" style="margin:0">지금 상태 — 신청서: ' + esc(windowLabel(((A.cfg.windows || {}).apply) || windowOf('apply'))) + ' · 피드백: ' + esc(windowLabel(((A.cfg.windows || {}).feedback) || windowOf('feedback'))) + '</p>' +
       '<div class="field"><label for="c-pw">관리자 비밀번호 변경 (8자 이상, 비우면 유지)</label><input id="c-pw" type="password" autocomplete="new-password"></div>' +
-      '<div class="field"><label for="c-results">컨택결과 허용값 (쉼표 구분)</label><input id="c-results" value="' + esc(A.cfg.feedback_results || '') + '"></div>' +
-      '<div class="field"><label for="c-headers">피드백 열 제목 (쉼표 구분 · 순서 포함)</label><input id="c-headers" value="' + esc(A.cfg.feedback_headers || '') + '"></div>' +
+      '<div class="field"><label for="c-results">컨택결과 허용값 (EXE와 동일)</label><input id="c-results" readonly value="' + esc(A.cfg.feedback_results || '') + '"></div>' +
+      '<div class="field"><label for="c-headers">피드백 열 제목 (EXE 표준 양식)</label><input id="c-headers" readonly value="' + esc(A.cfg.feedback_headers || '') + '"></div>' +
       '<button class="btn-ghost btn-sm" type="button" id="c-save">설정 저장</button></div></div></div><hr class="rule">';
 
     /* 로그 */
@@ -1048,7 +1051,7 @@
     });
     $('c-save').addEventListener('click', function () {
       var set = { form_file_id: $('c-form').value.trim(), feedback_results: $('c-results').value.trim(), feedback_headers: $('c-headers').value.trim(),
-                  regions: $('c-regions').value.trim(), apply_qty_default: $('c-qty').value.trim(), apply_qty_rules: $('c-qtyrules').value.trim(),
+                  regions: $('c-regions').value.trim(), apply_qty_default: $('c-qty').value.trim(),
                   hq_to_default: $('c-to').value.trim(), hq_to_rules: $('c-torules').value.trim(), hq_list: $('c-hqlist').value.trim(),
                   apply_open: $('c-aopen').value.trim(), apply_close: $('c-aclose').value.trim(), feedback_open: $('c-fopen').value.trim(), feedback_close: $('c-fclose').value.trim() };
       var pw = $('c-pw').value.trim(); if (pw) set.admin_password = pw;
