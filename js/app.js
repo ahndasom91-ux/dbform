@@ -587,12 +587,54 @@
   }
 
   /* ───────── 3. 배정·피드백 ───────── */
+  function feedbackReviewHtml(review, managers) {
+    var h = '';
+    /* 피드백 검토함 */
+    var waiting = review.rows.filter(function (f) { return f.review === '검토중'; }).length;
+    h += '<div class="sec"><h2 class="sec-title">피드백 검토함 <span class="helper">' + monthKo(review.month) + '</span></h2><p class="sec-desc">업로드 때 양식 검사는 끝난 파일입니다. 내용을 열어 확인한 뒤 <b>확인완료</b>를 눌러야 사용자 화면이 「제출완료」로 바뀝니다.</p>' +
+      '<div class="bulkbar"><span>검토 대기 <span class="cnt">' + waiting + '</span>건</span><button class="btn btn-sm" type="button" id="fb-all-ok"' + (waiting ? '' : ' disabled') + '>검토중 전건 확인완료</button></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>사용인</th><th style="text-align:right">배정</th><th style="text-align:right">기재</th><th>최근 제출</th><th>파일</th><th>상태</th><th>처리</th></tr></thead><tbody>';
+    if (!review.rows.length) h += '<tr><td colspan="7" class="dash">제출된 피드백이 없습니다.</td></tr>';
+    review.rows.forEach(function (f, i) {
+      h += '<tr><td class="name">' + esc(f.name) + '<span class="cell-sub">' + esc([f.hq, f.br].filter(Boolean).join(' · ')) + '</span>' + (function () { var m = ((managers || {})[f.hq] || []).filter(function (x) { return x.role === '본부장'; })[0]; return m ? '<span class="cell-sub">본부장 ' + esc(m.name) + (m.contact ? ' · ' + esc(m.contact) : '') + '</span>' : ''; })() + '</td><td class="num mono">' + f.count + '</td><td class="num mono">' + f.filled + '</td><td class="mono">' + esc(f.at.slice(5, 16).replace('T', ' ')) + '<span class="cell-sub">v' + f.ver + (f.by ? ' · ' + esc(f.by) : '') + '</span></td>' +
+        '<td><a class="link thumb-hover" data-thumb="' + esc((String(f.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(f.file_url) + '" target="_blank" rel="noopener">열기</a></td><td>' + pillOf(f.review) + (f.note ? '<span class="cell-sub">' + esc(f.note) + '</span>' : '') + '</td>' +
+        '<td>' + (f.review === '제출완료' ? '<span class="helper">확인 ' + esc(f.confirmed_at.slice(5, 16).replace('T', ' ')) + ' ' + esc(f.confirmed_by) + '</span>' :
+          '<div class="btn-row" style="flex-wrap:nowrap"><button class="btn btn-sm" type="button" data-fbok="' + i + '"' + (f.review === '부분제출' ? ' disabled title="부분 제출은 확인 대상이 아닙니다"' : '') + '>확인완료</button><input data-fbnote="' + i + '" placeholder="보완 사유" style="min-width:120px"><button class="btn-ghost btn-sm danger" type="button" data-fbfix="' + i + '">보완요청</button></div>') + '</td></tr>';
+    });
+    h += '</tbody></table></div></div><hr class="rule">';
+
+    return h;
+  }
+
+  function bindFeedbackReview(review) {
+    var el = $('feed'), busy = false;
+    async function run(fn, okMsg) {
+      if (busy) return;
+      busy = true;
+      try { await fn(); toast(okMsg, 'ok'); await renderFeed(); }
+      catch (e) { toast(e.message, 'stop'); }
+      finally { busy = false; }
+    }
+    /* 피드백 */
+    el.querySelectorAll('[data-fbok]').forEach(function (b) { b.addEventListener('click', function () { var f = review.rows[+b.dataset.fbok]; run(async function () { await call('admin.reviewFeedback', { ids: [f.id], review: 'ok' }); }, f.name + '님 피드백을 확인완료 처리했습니다.'); }); });
+    el.querySelectorAll('[data-fbfix]').forEach(function (b) { b.addEventListener('click', function () { var f = review.rows[+b.dataset.fbfix], note = el.querySelector('input[data-fbnote="' + b.dataset.fbfix + '"]').value.trim(); if (!note) { toast('보완 사유를 입력해 주세요.', 'stop'); return; } run(async function () { await call('admin.reviewFeedback', { ids: [f.id], review: 'fix', note: note }); }, '보완요청을 보냈습니다.'); }); });
+    $('fb-all-ok').addEventListener('click', function () { var ids = review.rows.filter(function (f) { return f.review === '검토중'; }).map(function (f) { return f.id; }); run(async function () { await call('admin.reviewFeedback', { ids: ids, review: 'ok' }); }, ids.length + '건을 확인완료 처리했습니다.'); });
+
+  }
+
   async function renderFeed() {
     var el = $('feed');
     el.innerHTML = loadingHtml();
     var data;
     try { data = await call('feedback.list'); } catch (e) { el.innerHTML = errorHtml(e); return; }
     S.feed = data;
+    var review, managers;
+    if (isAdmin()) {
+      try {
+        var adminData = await Promise.all([call('admin.feedbacks', { month: data.month }), call('admin.applications', { month: data.month })]);
+        review = adminData[0]; managers = adminData[1].managers_by_hq || {};
+      } catch (e) { el.innerHTML = errorHtml(e); return; }
+    }
     var month = data.month, cfg = S.boot.config;
     if (isManager()) {
       var h = cautionHtml('배정파일 유의사항', S.boot.notices.file) + '<div class="sec"><h2 class="sec-title">배정목록 발송 현황</h2><p class="sec-desc">배정목록(고객 계약정보)은 메일로 전달됩니다. 이 화면에는 발송 기록만 남습니다.</p>' +
@@ -616,7 +658,8 @@
         '<div class="chips" style="margin-top:8px">' + cfg.feedback_headers.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') + '</div></div>' +
         '<div class="upload-box"><button class="upload-btn" type="button" id="f-pick"' + (canUploadM ? '' : ' disabled') + '>📊 피드백 엑셀 선택<small>' + (canUploadM ? '검사 통과한 사람 분만 제출됩니다' : '이번 달 배정된 사용인이 없습니다') + '</small></button></div>' +
         '<div id="f-checks"></div><div class="btn-row" id="f-actions" hidden><button class="btn" type="button" id="f-submit">검사 통과 · 제출하기</button></div></div>';
-      el.innerHTML = h;
+      el.innerHTML = (review ? feedbackReviewHtml(review, managers) : '') + h;
+      if (review) bindFeedbackReview(review);
       if (windowNoteHtml('feedback')) el.insertAdjacentHTML('afterbegin', windowNoteHtml('feedback'));
       gateButtons(el, 'feedback', '#f-pick, #f-submit');
       $('f-pick').addEventListener('click', function () { $('fb-input').value = ''; $('fb-input').click(); });
@@ -861,8 +904,8 @@
     var el = $('admin');
     el.innerHTML = loadingHtml('관리 데이터를 불러오는 중…');
     try {
-      var r = await Promise.all([call('admin.applications'), call('admin.feedbacks'), call('admin.pipeline'), call('admin.mail'), call('admin.config'), call('admin.logs', { limit: 100 }), call('admin.users')]);
-      A = { apps: r[0].applications, month: r[0].month, toByHq: r[0].to_by_hq || {}, mgrs: r[0].managers_by_hq || {}, fbs: r[1].rows, steps: r[2].steps, mails: r[3].mails, cfg: r[4].config, logs: r[5].rows, users: r[6].users || [] };
+      var r = await Promise.all([call('admin.applications'), call('admin.pipeline'), call('admin.mail'), call('admin.config'), call('admin.logs', { limit: 100 }), call('admin.users')]);
+      A = { apps: r[0].applications, month: r[0].month, toByHq: r[0].to_by_hq || {}, mgrs: r[0].managers_by_hq || {}, steps: r[1].steps, mails: r[2].mails, cfg: r[3].config, logs: r[4].rows, users: r[5].users || [] };
     } catch (e) { el.innerHTML = errorHtml(e); return; }
     var h = '';
 
@@ -873,6 +916,9 @@
 
     /* 접수함 → 신청 탭 */
     h += '<div class="sec"><h2 class="sec-title">신청 접수함 <span class="helper">' + A.apps.length + '건</span></h2><p class="sec-desc">신청서 확인·상태 변경은 <a class="link" href="#" data-goto="apply">신청 탭</a>에서 합니다.</p></div><hr class="rule">';
+
+    /* 검토함 → 배정·피드백 탭 */
+    h += '<div class="sec"><h2 class="sec-title">피드백 검토함</h2><p class="sec-desc">제출된 피드백의 확인완료·보완요청은 <a class="link" href="#" data-goto="feed">배정·피드백 탭</a>에서 합니다.</p></div><hr class="rule">';
 
     /* 파이프라인 */
     var PY = { 1: ['db_logic_v3_1_fixed.run_all_steps', true, 'DW 추출 xlsx (a·b 시트)', '1단계_DB필터링 (jis/va/del)'], 2: ['applicant_mapper.py', false, '인사정보 + 신청리스트', '관리리스트 + 배정자 마스터'], 3: ['region_supply.py', false, '1단계 jis 시트', '지역별_DB수량.xlsx'], 4: ['assignment_plan_builder.build_plan', true, '3번 + 관리리스트 + 기준월', '배정표.xlsx'], 5: ['db_assign_v3_1.auto_assignment_logic', true, 'DB 시트 + 배정표', '자동배정 결과 + 배정결과요약 + 효율요약'], 6: ['split_and_mask.py', false, '5번 DB_처리결과 + 배정자 마스터', '배정본_*.xlsx (사용인별 시트)'] };
@@ -887,20 +933,6 @@
     });
     h += '</div><div class="boundary"><div class="bx local"><b>실무자 PC 에만 두는 것</b><ul><li>인사정보 원본 (주민번호 · 주소 · 계좌)</li><li>DW 추출본 · 필터링 결과 · 배정 결과(고객 계약정보)</li><li>배정본 xlsx (메일 발송용)</li></ul></div>' +
       '<div class="bx site"><b>사이트에 올라가는 것</b><ul><li>배정자 마스터: 사용인번호 · 이름 · 본부 · 사업단 · 지점 · 역할 · 휴대폰번호(서버가 즉시 해시로 변환) · 위촉상태 · 보험사코드_* · 연락처(관리직만 원문 보관 · 접수함 표시용)</li><li>배정 결과 요약: 사용인번호 · 배정건수 · 상태 · 미배정사유</li><li>지역별 효율 요약: 지역 · 추출계약수 · 추출고객수 · 배정계약수 · 배정고객수</li></ul></div></div><div id="adm-checks"></div></div><hr class="rule">';
-
-    /* 피드백 검토함 */
-    var waiting = A.fbs.filter(function (f) { return f.review === '검토중'; }).length;
-    h += '<div class="sec"><h2 class="sec-title">피드백 검토함 <span class="helper">' + monthKo(A.month) + '</span></h2><p class="sec-desc">업로드 때 양식 검사는 끝난 파일입니다. 내용을 열어 확인한 뒤 <b>확인완료</b>를 눌러야 사용자 화면이 「제출완료」로 바뀝니다.</p>' +
-      '<div class="bulkbar"><span>검토 대기 <span class="cnt">' + waiting + '</span>건</span><button class="btn btn-sm" type="button" id="fb-all-ok"' + (waiting ? '' : ' disabled') + '>검토중 전건 확인완료</button></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>사용인</th><th style="text-align:right">배정</th><th style="text-align:right">기재</th><th>최근 제출</th><th>파일</th><th>상태</th><th>처리</th></tr></thead><tbody>';
-    if (!A.fbs.length) h += '<tr><td colspan="7" class="dash">제출된 피드백이 없습니다.</td></tr>';
-    A.fbs.forEach(function (f, i) {
-      h += '<tr><td class="name">' + esc(f.name) + '<span class="cell-sub">' + esc([f.hq, f.br].filter(Boolean).join(' · ')) + '</span>' + (function () { var m = ((A.mgrs || {})[f.hq] || []).filter(function (x) { return x.role === '본부장'; })[0]; return m ? '<span class="cell-sub">본부장 ' + esc(m.name) + (m.contact ? ' · ' + esc(m.contact) : '') + '</span>' : ''; })() + '</td><td class="num mono">' + f.count + '</td><td class="num mono">' + f.filled + '</td><td class="mono">' + esc(f.at.slice(5, 16).replace('T', ' ')) + '<span class="cell-sub">v' + f.ver + (f.by ? ' · ' + esc(f.by) : '') + '</span></td>' +
-        '<td><a class="link thumb-hover" data-thumb="' + esc((String(f.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(f.file_url) + '" target="_blank" rel="noopener">열기</a></td><td>' + pillOf(f.review) + (f.note ? '<span class="cell-sub">' + esc(f.note) + '</span>' : '') + '</td>' +
-        '<td>' + (f.review === '제출완료' ? '<span class="helper">확인 ' + esc(f.confirmed_at.slice(5, 16).replace('T', ' ')) + ' ' + esc(f.confirmed_by) + '</span>' :
-          '<div class="btn-row" style="flex-wrap:nowrap"><button class="btn btn-sm" type="button" data-fbok="' + i + '"' + (f.review === '부분제출' ? ' disabled title="부분 제출은 확인 대상이 아닙니다"' : '') + '>확인완료</button><input data-fbnote="' + i + '" placeholder="보완 사유" style="min-width:120px"><button class="btn-ghost btn-sm danger" type="button" data-fbfix="' + i + '">보완요청</button></div>') + '</td></tr>';
-    });
-    h += '</tbody></table></div></div><hr class="rule">';
 
     /* 메일 기록 */
     h += '<div class="sec"><h2 class="sec-title">배정목록 메일 발송 기록</h2><div class="fields"><div class="row3">' +
@@ -977,11 +1009,6 @@
 
     /* 파이프라인 */
     el.querySelectorAll('[data-toggle]').forEach(function (b) { b.addEventListener('click', function () { var step = +b.dataset.toggle, done = b.dataset.done !== '1', sum = el.querySelector('input[data-sum="' + step + '"]').value.trim(); run(async function () { await call('admin.pipeline', { set: { step: step, done: done, summary: sum } }); }); }); });
-
-    /* 피드백 */
-    el.querySelectorAll('[data-fbok]').forEach(function (b) { b.addEventListener('click', function () { var f = A.fbs[+b.dataset.fbok]; run(async function () { await call('admin.reviewFeedback', { ids: [f.id], review: 'ok' }); }, f.name + '님 피드백을 확인완료 처리했습니다.'); }); });
-    el.querySelectorAll('[data-fbfix]').forEach(function (b) { b.addEventListener('click', function () { var f = A.fbs[+b.dataset.fbfix], note = el.querySelector('input[data-fbnote="' + b.dataset.fbfix + '"]').value.trim(); if (!note) { toast('보완 사유를 입력해 주세요.', 'stop'); return; } run(async function () { await call('admin.reviewFeedback', { ids: [f.id], review: 'fix', note: note }); }, '보완요청을 보냈습니다.'); }); });
-    $('fb-all-ok').addEventListener('click', function () { var ids = A.fbs.filter(function (f) { return f.review === '검토중'; }).map(function (f) { return f.id; }); run(async function () { await call('admin.reviewFeedback', { ids: ids, review: 'ok' }); }, ids.length + '건을 확인완료 처리했습니다.'); });
 
     /* 메일 */
     $('m-add').addEventListener('click', function () { var t = $('m-target').value.trim(), c = parseInt($('m-count').value, 10); if (!t || !(c >= 0)) { toast('대상과 건수를 입력해 주세요.', 'stop'); return; } run(async function () { await call('admin.mail', { add: { unit: $('m-unit').value, target: t, count: c, to: $('m-to').value.trim() } }); }, '발송 기록을 추가했습니다.'); });
