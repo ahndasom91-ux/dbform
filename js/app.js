@@ -4,8 +4,9 @@
 
   var esc = DB.esc;
   function $(id) { return document.getElementById(id); }
-  var STATUS_FLOW = ['접수', '서류확인', '모집인코드확인', '배정대기', '배정완료'];
-  var CANCELABLE = ['접수'];   // 서류확인이 시작되면 취소 불가 (서버 CANCELABLE 과 동일)
+  var STATUS_FLOW = ['접수', '접수완료'];                       // 정상 흐름
+  var STATUS_ALL = ['접수', '보완', '접수완료', '반려'];          // 관리자가 고를 수 있는 상태 (서버 STATUS_ALL 과 동일)
+  var CANCELABLE = ['접수', '보완'];                             // 확정(접수완료) 뒤에는 취소 불가 (서버 CANCELABLE 과 동일)
   var REGIONS = ['서울', '경기', '인천', '강원', '충북', '충남', '대전', '세종', '전북', '전남', '광주', '경북', '경남', '대구', '울산', '부산', '제주'];
   var USERS_ALLOWED = ['사용인번호', '이름', '본부', '사업단', '지점', '역할', '휴대폰번호', '휴대폰해시', '위촉상태', '사용여부', '연락처'];
   var FORBIDDEN_COLS = ['주민', '주소', '계좌', '고객명', '계약번호', '이메일', '생년월일', '급여', '수당'];
@@ -21,7 +22,7 @@
     setTimeout(function () { el.remove(); }, 4200);
   }
   function pillOf(status) {
-    var m = { '배정': 'ok', '배정완료': 'ok', '제출완료': 'ok', '성공': 'ok', '완료': 'ok', '메일 발송 완료': 'ok', '제외완료': 'ok',
+    var m = { '배정': 'ok', '접수완료': 'ok', '배정완료': 'ok', '제출완료': 'ok', '성공': 'ok', '완료': 'ok', '메일 발송 완료': 'ok', '제외완료': 'ok', '보완': 'wait',
       '미배정': 'stop', '반려': 'stop', '보완필요': 'stop', '거부': 'stop', '실패': 'stop', '제외 신청': 'stop',
       '보류': 'wait', '검토중': 'wait', '부분제출': 'wait', '배정대기': 'wait', '처리대기': 'wait', '대기': 'wait', '발송 준비 중': 'wait',
       '등록됨': 'ok', '미제출': 'neutral', '미신청': 'neutral', '준비 중': 'neutral', '접수': 'info', '서류확인': 'info', '모집인코드확인': 'info' };
@@ -55,7 +56,8 @@
   }
   function isManager() { return S.me && S.me.role !== '사용인'; }
   function isAdmin() { return S.me && S.me.role === '관리자'; }
-  function statusLabel(a) { if (a.type !== '제외') return a.status; return { '배정대기': '처리대기', '배정완료': '제외완료' }[a.status] || a.status; }
+  function statusLabel(a) { if (a.type !== '제외') return a.status; return { '접수완료': '제외완료' }[a.status] || a.status; }
+  function allocLabel(a) { var al = a.alloc; if (!al || !al.status) return ''; if (al.status === '배정') return '배정 ' + al.count + '건'; if (al.status === '보류') return a.type === '제외' ? '' : '보류'; return al.reason ? '미배정 · ' + al.reason : '미배정'; }
   async function call(action, payload) {
     try { return await DB.api(action, payload); }
     catch (e) { if (e.auth === false) { toast('세션이 만료되었습니다. 다시 로그인해 주세요.', 'stop'); logout(); } throw e; }
@@ -247,10 +249,10 @@
         file: { name: P.file.name, type: P.file.type, base64: await DB.fileToBase64(P.file) } });
       P.file = null; $('p-filechip').innerHTML = '';
       var done = $('p-done'); done.hidden = false;
-      done.innerHTML = '<div class="result-top"><div class="result-who">' + esc(r.name) + ' 님 신청 접수 <span>· ' + esc(monthKo(r.month)) + '</span></div>' + pillOf('접수') + '</div>' +
+      done.innerHTML = '<div class="result-top"><div class="result-who">' + esc(r.name) + ' 님 신청 ' + (r.resubmitted ? '재접수 (보완 반영)' : '접수') + ' <span>· ' + esc(monthKo(r.month)) + '</span></div>' + pillOf('접수') + '</div>' +
         '<div class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(r.id) + '</dd></div>' + (r.reason ? '<div class="kv-row"><dt>안내</dt><dd style="color:var(--stop)">' + esc(r.reason) + ' — 본부 TO 가 차 있어 자리가 나면 순서대로 배정됩니다.</dd></div>' : '') + '<div class="kv-row"><dt>다음</dt><dd>RP영업지원팀이 신청서를 확인하고 배정을 확정합니다. 확정되면 위 사용인번호 · 이름 · 휴대폰번호로 로그인해 배정 결과를 볼 수 있습니다.</dd></div></div>';
       done.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast('접수되었습니다. 접수번호 ' + r.id, 'ok');
+      toast((r.resubmitted ? '신청서를 다시 접수했습니다. 접수번호 ' : '접수되었습니다. 접수번호 ') + r.id, 'ok');
       ['p-no', 'p-name', 'p-hq', 'p-br', 'p-phone'].forEach(function (id) { $(id).value = ''; });
     } catch (e) { err.textContent = e.message; err.hidden = false; }
     finally { btn.textContent = '신청서 제출'; publicReady(); }
@@ -282,30 +284,36 @@
   document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { selectTab(t.dataset.panel); }); });
 
   /* ───────── 1. 신청 ───────── */
+  /** 단계 표시: 신규 = 접수 → 접수완료 → 배정(결과) / 제외 = 접수 → 제외완료. 보완·반려는 2단계 자리에 표시. */
   function timelineHtml(a) {
-    var idx = STATUS_FLOW.indexOf(a.status), rejected = a.status === '반려';
-    var labels = a.type === '제외' ? ['접수', '서류확인', '모집인코드확인', '처리대기', '제외완료'] : STATUS_FLOW;
+    var ex = a.type === '제외', assigned = !!(a.alloc && a.alloc.status === '배정');
+    var labels = ex ? ['접수', '제외완료'] : ['접수', '접수완료', '배정'];
+    var stopAt = (a.status === '반려' || a.status === '보완') ? 1 : -1;
+    var idx = a.status === '접수' ? 0 : (a.status === '접수완료' ? (assigned ? 2 : 1) : 0);
     var html = '<div class="steps">';
     labels.forEach(function (s, i) {
-      var cls = 'step';
-      if (rejected) { if (i === 0) cls += ' done'; if (i === 1) cls += ' stop'; }
-      else if (i < idx) cls += ' done'; else if (i === idx) cls += ' cur';
-      html += '<div class="' + cls + '"><div class="dot">' + (cls.indexOf('done') >= 0 ? '✓' : (i + 1)) + '</div><span>' + esc(rejected && i === 1 ? '반려' : s) + '</span></div>';
+      var cls = 'step', txt = s;
+      if (stopAt >= 0) { if (i < stopAt) cls += ' done'; if (i === stopAt) { cls += ' stop'; txt = a.status; } }
+      else if (i < idx || (i === idx && (i === labels.length - 1))) cls += ' done';
+      else if (i === idx) cls += ' cur';
+      html += '<div class="' + cls + '"><div class="dot">' + (cls.indexOf('done') >= 0 ? '✓' : (i + 1)) + '</div><span>' + esc(txt) + '</span></div>';
     });
     return html + '</div>';
   }
   function canCancel(a) { return CANCELABLE.indexOf(a.status) >= 0; }
   function appCardHtml(a, opts) {
     opts = opts || {};
-    var cls = a.status === '반려' ? 'stop' : (a.status === '배정완료' ? 'ok' : '');
+    var cls = a.status === '반려' ? 'stop' : (a.status === '접수완료' ? 'ok' : (a.status === '보완' ? 'warn' : ''));
     return '<div class="result ' + cls + '"><div class="result-top"><div class="result-who">' + esc(a.name) + ' <span>· ' + esc(a.br || a.hq) + '</span> ' + (a.type === '제외' ? pillOf('제외 신청') : '<span class="pill info">신규 신청</span>') + '</div>' + pillOf(statusLabel(a)) + '</div>' +
       timelineHtml(a) +
       '<dl class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(a.id) + '</dd></div>' +
       '<div class="kv-row"><dt>접수일</dt><dd class="mono">' + esc(a.date) + (a.by ? ' <span class="helper">· 대리 신청: ' + esc(a.by) + '</span>' : '') + '</dd></div>' +
       (a.type === '제외' ? '<div class="kv-row"><dt>적용</dt><dd>다음 달부터 배정 중단</dd></div>' : '<div class="kv-row"><dt>희망지역</dt><dd>' + esc(String(a.regions).split(',').map(function (r, i) { return (i + 1) + '순위 ' + r.trim(); }).join(' · ')) + ' · 배정수량 ' + a.qty + '건</dd></div>') +
-      '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + esc(a.file) + ' <span class="helper">(Drive 저장됨)</span></dd></div></dl>' +
-      (a.reason ? '<div class="reason"><b>' + (a.status === '반려' ? '반려 사유' : '처리 메모') + '</b><br>' + esc(a.reason) + '</div>' : '') +
-      (opts.cancel && canCancel(a) ? '<div class="btn-row"><button class="btn-ghost btn-sm danger" type="button" data-cancel="' + esc(a.id) + '">신청 취소</button></div>' : '') +
+      '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + esc(a.file) + ' <span class="helper">(Drive 저장됨)</span></dd></div>' +
+      (allocLabel(a) ? '<div class="kv-row"><dt>배정 결과</dt><dd>' + esc(allocLabel(a)) + '</dd></div>' : '') + '</dl>' +
+      (a.reason ? '<div class="reason"><b>' + (a.status === '반려' ? '반려 사유' : (a.status === '보완' ? '보완 요청 사유' : '처리 메모')) + '</b><br>' + esc(a.reason) + '</div>' : '') +
+      (a.status === '보완' ? '<div class="note alert" style="margin-top:8px"><b>신청서를 다시 올려 주세요</b>위 사유를 반영해 신청서를 다시 작성·촬영한 뒤 「신청서 다시 올리기」로 제출하면 다시 접수 상태가 됩니다.</div>' : '') +
+      (opts.cancel ? '<div class="btn-row">' + (a.status === '보완' ? '<button class="btn btn-sm" type="button" data-reopen="' + esc(a.id) + '" data-rtype="' + esc(a.type) + '" data-rno="' + esc(a.no) + '">신청서 다시 올리기</button>' : '') + (canCancel(a) ? '<button class="btn-ghost btn-sm danger" type="button" data-cancel="' + esc(a.id) + '">신청 취소</button>' : '') + '</div>' : '') +
       '</div>';
   }
   function regionOptions(blank) {
@@ -319,7 +327,7 @@
     var formId = (/\/d\/([^\/?#]+)/.exec(formUrl || '') || [])[1];
     var formDl = formId ? 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(formId) : '';
     return '<div class="sec" id="a-form">' +
-      '<h2 class="sec-title">' + monthKo(month) + (type === '제외' ? ' 제외 신청' : ' 신규 신청') + (forManager ? ' <span class="helper">(산하 사용인 대리)</span>' : '') + '</h2>' +
+      '<h2 class="sec-title">' + monthKo(month) + (type === '제외' ? ' 제외 신청' : ' 신규 신청') + (S.resubmit ? ' <span class="pill wait">보완 재제출 · ' + esc(S.resubmit.id) + '</span>' : '') + (forManager ? ' <span class="helper">(산하 사용인 대리)</span>' : '') + '</h2>' +
       '<p class="sec-desc">' + (type === '제외' ? '처리되면 다음 달부터 배정에서 빠집니다. 이미 받은 이번 달 배정분 피드백은 제출해야 합니다.' : '신청서 양식을 받아 작성한 뒤 촬영하거나 파일로 올립니다.') + '</p>' +
       (forManager ? '<div class="field"><label for="a-who">대상 사용인 <span class="req">*</span></label><select id="a-who">' + people.map(function (u) { return '<option value="' + esc(u.no) + '">' + esc(u.name + ' · ' + (u.br || u.unit || u.hq)) + '</option>'; }).join('') + '</select></div>' : '') +
       '<div class="stepcard"><div class="sc-head"><div class="sc-no">1</div><div><div class="sc-title">신청서 양식 받기</div></div></div>' +
@@ -351,8 +359,8 @@
     return heads.map(function (m) { return '<div>' + one(m) + '</div>'; }).join('') + subs.map(function (m) { return '<div class="cell-sub">' + one(m) + '</div>'; }).join('');
   }
   function inboxHtml() {
-    var h = '<div class="sec"><h2 class="sec-title">신청 접수함</h2><p class="sec-desc">신청서 파일을 열어 확인하고 상태를 바꿉니다. 여러 건을 체크해 한 번에 처리하거나, 파이썬 5번 결과 파일을 올려 일괄 반영할 수 있습니다.</p>' +
-      '<div class="bulkbar"><span>선택 <span class="cnt" id="b-cnt">0</span>건</span><select id="b-status"><option value="">상태 선택</option>' + STATUS_FLOW.slice(1).concat(['반려']).map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select>' +
+    var h = '<div class="sec"><h2 class="sec-title">신청 접수함</h2><p class="sec-desc">신청서 파일을 열어 확인하고 상태를 바꿉니다. <b>접수완료</b>로 바꾸면 확정(로그인 가능·TO 사용·배정 대상)이고, <b>보완</b>은 사유와 함께 사용인에게 다시 올리라고 돌려보내는 것입니다. 배정 결과는 상태 아래에 따로 표시되며 ⑤ 결과 파일을 올리면 채워집니다.</p>' +
+      '<div class="bulkbar"><span>선택 <span class="cnt" id="b-cnt">0</span>건</span><select id="b-status"><option value="">상태 선택</option>' + STATUS_ALL.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select>' +
       '<input id="b-reason" placeholder="사유 (선택)" style="flex:1;min-width:140px"><button class="btn-ghost btn-sm" type="button" id="b-reason-to" title="사유 칸에 TO 초과 문구를 넣습니다">TO 초과 사유</button><button class="btn btn-sm" type="button" id="b-apply">선택 건 일괄 변경</button>' +
       '<button class="btn-ghost btn-sm" type="button" data-up="allocations">배정 결과 파일로 일괄 반영</button><button class="btn-ghost btn-sm" type="button" id="b-sample">결과 파일 샘플</button></div>' +
       '<div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="b-all"></th><th>접수번호</th><th>신청자</th><th>관리자 (본부장)</th><th>희망지역</th><th>신청서</th><th>상태</th><th>사유</th></tr></thead><tbody>';
@@ -360,7 +368,7 @@
     A.apps.forEach(function (a, i) {
       h += '<tr><td><input type="checkbox" data-sel="' + i + '"></td><td class="mono">' + esc(a.id.slice(3)) + (a.resend ? '<span class="cell-sub" style="color:var(--warn)">재발송 요청</span>' : '') + '</td><td class="name">' + esc(a.name) + (a.type === '제외' ? ' ' + pillOf('제외 신청') : '') + '<span class="cell-sub">' + esc([a.hq, a.br].filter(Boolean).join(' · ')) + (a.by ? ' · 대리 ' + esc(a.by) : '') + (function () { var t = A.toByHq && A.toByHq[a.hq]; return t ? ' · <span style="color:' + (t.full ? 'var(--stop)' : 'var(--sub)') + '">TO ' + t.used + '/' + t.limit + (t.full ? ' 초과' : '') + '</span>' : ''; })() + '</span></td><td>' + mgrCell(a.hq, a.unit, a.br) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions) + ' · ' + a.qty) + '</td>' +
         '<td><a class="link thumb-hover" data-thumb="' + esc((String(a.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(a.file_url) + '" target="_blank" rel="noopener">열기</a></td>' +
-        '<td><select data-app="' + i + '">' + STATUS_FLOW.concat(['반려']).map(function (s) { return '<option' + (s === a.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></td>' +
+        '<td><select data-app="' + i + '">' + STATUS_ALL.map(function (s) { return '<option' + (s === a.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + '</td>' +
         '<td><input data-reason="' + i + '" value="' + esc(a.reason) + '" placeholder="사유 · 메모" style="min-width:160px"></td></tr>';
     });
     h += '</tbody></table></div></div>';
@@ -389,9 +397,12 @@
       var ids = selected(), st = $('b-status').value, rs = $('b-reason').value.trim();
       if (!ids.length) { toast('처리할 신청을 체크해 주세요.', 'stop'); return; }
       if (!st) { toast('바꿀 상태를 선택해 주세요.', 'stop'); return; }
+      if (st === '보완' && !rs) { toast('보완 처리에는 사유를 입력해 주세요. 사용인 화면에 그대로 표시됩니다.', 'stop'); $('b-reason').focus(); return; }
       run(async function () { await call('admin.setStatus', { ids: ids, status: st, reason: rs }); }, ids.length + '건을 ' + st + ' 로 일괄 변경했습니다.');
     });
-    el.querySelectorAll('select[data-app]').forEach(function (s) { s.addEventListener('change', function () { var a = A.apps[+s.dataset.app]; var rs = el.querySelector('input[data-reason="' + s.dataset.app + '"]').value.trim(); run(async function () { await call('admin.setStatus', { ids: [a.id], status: s.value, reason: rs }); }, a.id + ' → ' + s.value); }); });
+    el.querySelectorAll('select[data-app]').forEach(function (s) { s.addEventListener('change', function () { var a = A.apps[+s.dataset.app]; var inp = el.querySelector('input[data-reason="' + s.dataset.app + '"]'), rs = inp.value.trim();
+      if (s.value === '보완' && !rs) { toast('보완 처리에는 사유를 입력해 주세요. 사유 칸에 적은 뒤 다시 선택하세요.', 'stop'); s.value = a.status; inp.focus(); return; }
+      run(async function () { await call('admin.setStatus', { ids: [a.id], status: s.value, reason: rs }); }, a.id + ' → ' + s.value); }); });
     el.querySelectorAll('input[data-reason]').forEach(function (i) { i.addEventListener('change', function () { var a = A.apps[+i.dataset.reason]; run(async function () { await call('admin.setStatus', { ids: [a.id], status: a.status, reason: i.value.trim() }); }, '사유를 저장했습니다.'); }); });
     $('b-sample').addEventListener('click', function () {
       try {
@@ -422,7 +433,7 @@
       else html += '<p class="sec-desc">이번 달 신청 내역이 없습니다.</p>';
       html += '<div class="btn-row"><button class="btn" type="button" data-open="신규"' + (hasNew ? ' disabled' : '') + '>신규 신청</button>' +
         '<button class="btn-ghost" type="button" data-open="제외"' + (hasEx ? ' disabled' : '') + '>제외 신청</button></div>' +
-        '<span class="helper">' + (hasNew ? '신규 신청은 이번 달 1건만 가능합니다. ' : '') + (hasEx ? '제외 신청이 이미 접수되어 있습니다. ' : '') + '취소는 「접수」 상태(서류확인 시작 전)에서만 할 수 있습니다.</span></div>';
+        '<span class="helper">' + (hasNew ? '신규 신청은 이번 달 1건만 가능합니다. ' : '') + (hasEx ? '제외 신청이 이미 접수되어 있습니다. ' : '') + '취소는 접수·보완 상태에서만 할 수 있고, 접수완료(확정) 뒤에는 할 수 없습니다.</span></div>';
       if (S.applyFormType) html += '<hr class="rule">' + applyFormHtml(S.applyFormType, []);
       el.innerHTML = html;
       bindApplyForm(data);
@@ -434,7 +445,7 @@
     var rows = [];
     users.forEach(function (u) { var as = apps.filter(function (a) { return a.no === u.no; }); if (!as.length) rows.push({ u: u, a: null }); as.forEach(function (a) { rows.push({ u: u, a: a }); }); });
     var cnt = { nw: 0, ex: 0, ing: 0, done: 0 };
-    apps.forEach(function (a) { if (a.type === '제외') cnt.ex++; else cnt.nw++; if (a.status === '배정완료') cnt.done++; else if (a.status !== '반려') cnt.ing++; });
+    apps.forEach(function (a) { if (a.type === '제외') cnt.ex++; else cnt.nw++; if (a.status === '접수완료') cnt.done++; else if (a.status !== '반려') cnt.ing++; });
     S.hqTo = data.to || null;
     if (data.to) {
       var t = data.to;
@@ -445,11 +456,11 @@
         (t.full ? '<div class="note alert"><b>TO 가 모두 사용 중입니다</b>새 신청은 접수되지만 자리가 날 때까지 「배정 대기」로 승인될 수 있습니다. 제외 신청으로 자리를 비우면 순서대로 배정됩니다.</div>' : '') +
         '<details><summary class="helper" style="cursor:pointer">사용 중인 사용인 ' + t.used + '명 보기</summary><div class="chips" style="margin-top:6px">' + (t.used_list || []).map(function (u) { return '<span class="chip">' + esc(u.name) + (u.br ? ' · ' + esc(u.br) : '') + '</span>'; }).join('') + '</div></details></div><hr class="rule">';
     }
-    html += '<div class="sec"><h2 class="sec-title">' + esc(S.boot.scope) + ' 신청 진행상황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 · 범위 안의 사용인만 표시됩니다. 산하 사용인 대신 신규·제외 신청을 올리거나, 「접수」 상태(서류확인 전)인 신청을 취소할 수 있습니다.</p>' +
+    html += '<div class="sec"><h2 class="sec-title">' + esc(S.boot.scope) + ' 신청 진행상황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 · 범위 안의 사용인만 표시됩니다. 산하 사용인 대신 신규·제외 신청을 올리거나, 접수·보완 상태인 신청을 취소할 수 있습니다. 보완 요청 건은 신청서를 다시 올릴 수 있습니다.</p>' +
       '<div class="kpis"><div class="kpi accent"><span class="kpi-label">신규 신청</span><span class="kpi-value mono">' + cnt.nw + '<small>건</small></span></div>' +
       '<div class="kpi warn"><span class="kpi-label">제외 신청</span><span class="kpi-value mono">' + cnt.ex + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">진행 중</span><span class="kpi-value mono">' + cnt.ing + '<small>건</small></span></div>' +
-      '<div class="kpi"><span class="kpi-label">완료</span><span class="kpi-value mono">' + cnt.done + '<small>건</small></span></div></div>' +
+      '<div class="kpi"><span class="kpi-label">접수완료</span><span class="kpi-value mono">' + cnt.done + '<small>건</small></span></div></div>' +
       '<div class="btn-row"><button class="btn" type="button" data-open="신규"' + (users.length ? '' : ' data-empty="1"') + '>산하 사용인 신규 신청</button><button class="btn-ghost" type="button" data-open="제외"' + (users.length ? '' : ' data-empty="1"') + '>산하 사용인 제외 신청</button></div>' +
       (users.length ? '' : '<p class="helper" style="color:var(--warn)">아직 ' + esc(S.boot.scope) + ' 범위에 등록된 사용인이 없습니다. 배정자 마스터(users)에 본부가 같은 「사용인」 역할의 사람이 올라와야 대리 신청할 수 있습니다.</p>') + '</div>';
     if (S.applyFormType) html += applyFormHtml(S.applyFormType, users);
@@ -459,10 +470,10 @@
       var u = r.u, a = r.a;
       html += '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub">' + esc([u.unit, u.br].filter(Boolean).join(' · ')) + '</span></td>';
       if (!a) { html += '<td class="dash">—</td><td class="dash">—</td><td class="dash">—</td><td>' + pillOf('미신청') + '</td><td class="dash">—</td><td></td></tr>'; return; }
-      html += '<td>' + (a.type === '제외' ? pillOf('제외 신청') : '<span class="pill info">신규</span>') + (a.by ? '<span class="cell-sub">대리 ' + esc(a.by) + '</span>' : '') + '</td><td class="mono">' + esc(a.date.slice(5)) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions)) + '</td><td>' + pillOf(statusLabel(a)) + '</td><td class="why">' + (a.reason ? esc(a.reason) : '<span class="dash">—</span>') + '</td>' +
-        '<td>' + (canCancel(a) ? '<button class="btn-ghost btn-sm danger" type="button" data-cancel="' + esc(a.id) + '">취소</button>' : '') + '</td></tr>';
+      html += '<td>' + (a.type === '제외' ? pillOf('제외 신청') : '<span class="pill info">신규</span>') + (a.by ? '<span class="cell-sub">대리 ' + esc(a.by) + '</span>' : '') + '</td><td class="mono">' + esc(a.date.slice(5)) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions)) + '</td><td>' + pillOf(statusLabel(a)) + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + '</td><td class="why">' + (a.reason ? esc(a.reason) : '<span class="dash">—</span>') + '</td>' +
+        '<td><div class="btn-row" style="flex-wrap:nowrap;margin:0">' + (a.status === '보완' ? '<button class="btn btn-sm" type="button" data-reopen="' + esc(a.id) + '" data-rtype="' + esc(a.type) + '" data-rno="' + esc(a.no) + '">다시 올리기</button>' : '') + (canCancel(a) ? '<button class="btn-ghost btn-sm danger" type="button" data-cancel="' + esc(a.id) + '">취소</button>' : '') + '</div></td></tr>';
     });
-    html += '</tbody></table></div><p class="helper">승인·반려·배정 처리는 실무자(어드민)가 합니다. 관리직은 산하 신청 올리기와 「접수」 상태 취소까지만 할 수 있습니다.</p>';
+    html += '</tbody></table></div><p class="helper">승인·반려·배정 처리는 실무자(어드민)가 합니다. 관리직은 산하 신청 올리기, 보완 건 다시 올리기, 접수·보완 상태 취소까지만 할 수 있습니다.</p>';
     el.innerHTML = html;
     bindApplyForm(data);
     gateButtons(el, 'apply', '[data-open], #a-submit');
@@ -472,9 +483,13 @@
     var el = $('apply');
     el.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () {
       if (b.dataset.empty) { toast('산하에 등록된 사용인이 없어 대리 신청할 수 없습니다. 배정자 마스터에 본부가 같은 사용인을 먼저 등록해 주세요.', 'stop'); return; }
-      S.applyFormType = b.dataset.open; S.pendingFile = null; renderApply().then(function () { var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }); });
+      S.applyFormType = b.dataset.open; S.pendingFile = null; S.resubmit = null; renderApply().then(function () { var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }); });
     el.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', function () { cancelApplication(b.dataset.cancel); }); });
-    var close = $('a-close'); if (close) close.addEventListener('click', function () { S.applyFormType = null; S.pendingFile = null; renderApply(); });
+    el.querySelectorAll('[data-reopen]').forEach(function (b) { b.addEventListener('click', function () {
+      S.applyFormType = b.dataset.rtype || '신규'; S.pendingFile = null; S.resubmit = { id: b.dataset.reopen, no: b.dataset.rno };
+      renderApply().then(function () { var w = $('a-who'); if (w && S.resubmit) w.value = S.resubmit.no; var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    }); });
+    var close = $('a-close'); if (close) close.addEventListener('click', function () { S.applyFormType = null; S.pendingFile = null; S.resubmit = null; renderApply(); });
     var cam = $('a-cam'), fl = $('a-file');
     if (cam) cam.addEventListener('click', function () { $('cam-input').value = ''; $('cam-input').click(); });
     if (fl) fl.addEventListener('click', function () { $('file-input').value = ''; $('file-input').click(); });
@@ -512,7 +527,8 @@
     var type = $('a-type').value;
     if (!S.pendingFile) { toast('신청서 파일을 먼저 촬영하거나 첨부해 주세요.', 'stop'); return; }
     var payload = { type: type, memo: (type === '제외' && $('a-memo')) ? $('a-memo').value.trim() : '' };
-    if (isManager()) payload.target_no = $('a-who').value;
+    if (S.resubmit) payload.app_id = S.resubmit.id;
+    if (isManager()) payload.target_no = S.resubmit ? S.resubmit.no : $('a-who').value;
     if (type !== '제외') {
       var regions = [$('a-r1').value, $('a-r2').value, $('a-r3').value].map(function (v) { return (v || '').trim(); }).filter(Boolean);
       if (!regions.length) { toast('희망지역 1순위를 선택해 주세요.', 'stop'); return; }
@@ -529,8 +545,8 @@
     try {
       payload.file = { name: S.pendingFile.name, type: S.pendingFile.type, base64: await DB.fileToBase64(S.pendingFile) };
       var r = await call('apply.submit', payload);
-      S.pendingFile = null; S.applyFormType = null;
-      toast('접수되었습니다. 접수번호 ' + r.id, 'ok');
+      S.pendingFile = null; S.applyFormType = null; S.resubmit = null;
+      toast(r.resubmitted ? '신청서를 다시 접수했습니다. 접수번호 ' + r.id : '접수되었습니다. 접수번호 ' + r.id, 'ok');
       renderApply();
     } catch (e) { toast(e.message, 'stop'); btn.disabled = false; btn.textContent = type === '제외' ? '제외 신청 제출' : '신청서 제출'; }
   }
