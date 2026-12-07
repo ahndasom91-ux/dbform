@@ -90,6 +90,7 @@
       var qn = $('p-qty-note'); if (qn) qn.textContent = qtyNote(info.apply_qty_default);
       $('p-r1').innerHTML = publicRegionOptions(false); $('p-r2').innerHTML = publicRegionOptions(true); $('p-r3').innerHTML = publicRegionOptions(true);
       P.hqs = info.hqs_all || info.hqs || [];
+      publicReady();
       var fid = (String(info.form_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '';
       $('p-formlink').innerHTML = fid
         ? '<a class="btn-ghost" href="' + esc(info.form_url) + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">양식 열기</a>' +
@@ -165,20 +166,21 @@
   }
   function publicReady() {
     var w = windowOf('apply');
-    var ok = ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].every(function (id) { return $(id).value.trim() !== ''; }) && !!P.file && w.is_open;
+    var hqAllowed = (P.hqs || []).indexOf($('p-hq').value.trim()) >= 0;
+    var ok = ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].every(function (id) { return $(id).value.trim() !== ''; }) && hqAllowed && !!P.file && w.is_open;
     $('p-submit').disabled = !ok;
-    var hint = $('p-ready-hint'); if (hint) hint.textContent = !w.is_open ? '신청서 접수 기간이 아닙니다 (' + windowLabel(w) + ').' : ok ? '제출할 준비가 되었습니다.' : '필수 항목과 신청서 파일을 모두 채우면 버튼이 초록색으로 바뀝니다.';
+    var hint = $('p-ready-hint'); if (hint) hint.textContent = !w.is_open ? '신청서 접수 기간이 아닙니다 (' + windowLabel(w) + ').' : !(P.hqs || []).length ? '신청 가능한 본부가 아직 등록되지 않았습니다. 담당자에게 문의해 주세요.' : !hqAllowed && $('p-hq').value.trim() ? '목록에 등록된 기존 DB 사용 본부를 선택해 주세요.' : ok ? '제출할 준비가 되었습니다.' : '필수 항목과 신청서 파일을 모두 채우면 버튼이 초록색으로 바뀝니다.';
     return ok;
   }
   ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].forEach(function (id) { $(id).addEventListener('input', publicReady); $(id).addEventListener('change', publicReady); });
-  // 본부 콤보박스: ▼ 누르면 전체 목록, 입력하면 포함 검색, 목록에 없으면 직접 입력 허용
+  // 본부 콤보박스: 입력으로 검색하되 신청 가능 목록의 본부만 제출 허용
   (function () {
     var inp = $('p-hq'), btn = $('hq-btn'), list = $('hq-list'), box = $('hq-combo'), idx = -1;
     function items() { var q = inp.value.trim().toLowerCase(); return (P.hqs || []).filter(function (h) { return !q || h.toLowerCase().indexOf(q) >= 0; }); }
     function render(all) {
       var arr = all ? (P.hqs || []) : items(); idx = -1;
       list.innerHTML = arr.length ? arr.map(function (h) { return '<li data-v="' + esc(h) + '">' + esc(h) + '</li>'; }).join('')
-        : '<li class="empty">' + (P.hqs && P.hqs.length ? '일치하는 본부가 없습니다. 입력한 이름 그대로 접수됩니다.' : '등록된 본부가 아직 없습니다. 본부명을 직접 입력하세요.') + '</li>';
+        : '<li class="empty">' + (P.hqs && P.hqs.length ? '신청 대상 본부가 아닙니다. 목록에 등록된 본부를 선택해 주세요.' : '신청 가능한 본부가 아직 등록되지 않았습니다. 담당자에게 문의해 주세요.') + '</li>';
       list.hidden = false; inp.setAttribute('aria-expanded', 'true');
     }
     function close() { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); idx = -1; }
@@ -200,17 +202,31 @@
   // 본부 TO 안내 (본부 입력이 멈추면 조회)
   P.to = null;
   var toTimer = null;
-  function toText(t) { return esc(t.hq) + ' TO ' + t.used + ' / ' + t.limit + '명 사용 중' + (t.waiting ? ' · 접수 대기 ' + t.waiting + '명' : '') + (t.full ? ' · <b style="color:var(--stop)">TO 가 모두 사용 중입니다</b>' : ''); }
+  function toText(t) {
+    var k = t.continuing || 0, c = t.confirmed !== undefined ? t.confirmed : t.used;
+    return esc(t.hq) + ' 이번 달 TO 계속 ' + k + ' · 확정 ' + c + ' · 대기 ' + (t.waiting || 0) + ' / ' + t.limit + '명' +
+      (t.reviewed === false ? ' <span style="color:var(--muted)">(계속 사용자 검토 전 집계)</span>' : '') +
+      (t.state === 'confirmed_full' ? ' · <b style="color:var(--stop)">확정 인원이 TO 에 도달했습니다</b>' : t.state === 'over' ? ' · <b style="color:var(--stop)">대기를 합치면 TO 를 넘었습니다</b>' : '');
+  }
   async function refreshPublicTo() {
     var hq = $('p-hq').value.trim(), el = $('p-to');
     P.to = null; el.innerHTML = '';
-    if (!hq) return;
+    if ((P.hqs || []).indexOf(hq) < 0) return;
     try { var t = await DB.api('public.hqTo', { hq: hq }); if ($('p-hq').value.trim() !== hq) return; P.to = t; el.innerHTML = toText(t); }
     catch (e) { el.textContent = ''; }
   }
   $('p-hq').addEventListener('input', function () { clearTimeout(toTimer); toTimer = setTimeout(refreshPublicTo, 500); });
   $('p-hq').addEventListener('change', function () { clearTimeout(toTimer); refreshPublicTo(); });
-  function toAlertText(t) { return '현재 ' + t.hq + ' 본부 TO(' + t.limit + '명)를 모두 사용 중입니다.\n(사용 중 ' + t.used + '명' + (t.waiting ? ' · 접수 대기 ' + t.waiting + '명' : '') + ')\n\n접수는 되지만 자리가 날 때까지 「배정 대기」 상태로 승인될 수 있습니다.\n계속 제출할까요?'; }
+  function toAlertText(t) {
+    var k = t.continuing || 0, c = t.confirmed !== undefined ? t.confirmed : t.used, w = t.waiting || 0;
+    var note = (t.basis === 'registered' && t.selected_hq && t.hq !== t.selected_hq) ? '※ 선택한 ' + t.selected_hq + ' 이(가) 아니라 등록 소속(' + t.hq + ') 기준으로 판단했습니다.\n' : '';
+    return note + toAlertBody(t, k, c, w);
+  }
+  function toAlertBody(t, k, c, w) {
+    if (t.reviewed === false) return '현재 집계 기준으로 TO를 초과했습니다. 관리자 검토에 따라 변경될 수 있습니다\n(' + t.hq + ' · 계속 ' + k + ' · 확정 ' + c + ' · 대기 ' + w + ' / ' + t.limit + '명)\n\n접수는 되며 「배정 대기」로 처리될 수 있습니다. 계속 제출할까요?';
+    if (t.state === 'confirmed_full') return t.hq + ' 본부는 이번 달 계속 사용자 ' + k + '명과 확정 ' + c + '명으로 TO(' + t.limit + '명)가 찼습니다.\n접수는 되지만 자리가 나야 배정될 수 있어 「배정 대기」로 처리됩니다.\n계속 제출할까요?';
+    return t.hq + ' 본부는 이번 달 계속 ' + k + '명 · 확정 ' + c + '명 · 접수 대기 ' + w + '명으로 TO(' + t.limit + '명)를 넘었습니다.\n접수는 되지만 먼저 접수된 신청부터 확인되어 「배정 대기」가 될 수 있습니다.\n계속 제출할까요?';
+  }
   $('p-open').addEventListener('click', function () { $('p-form').hidden = false; $('p-done').hidden = true; $('p-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('p-close').addEventListener('click', function () { $('p-form').hidden = true; P.file = null; $('p-filechip').innerHTML = ''; publicReady(); });
   $('p-cam').addEventListener('click', function () { $('cam-input').dataset.target = 'public'; $('cam-input').value = ''; $('cam-input').click(); });
@@ -235,13 +251,17 @@
     var err = $('p-err'); err.hidden = true;
     var no = $('p-no').value.trim(), name = $('p-name').value.trim(), hq = $('p-hq').value.trim(), br = $('p-br').value.trim(), phone = $('p-phone').value.trim();
     if (!no || !name || !hq || !phone) { err.textContent = '사용인번호, 이름, 본부, 휴대폰번호를 모두 입력해 주세요.'; err.hidden = false; return; }
+    if ((P.hqs || []).indexOf(hq) < 0) { err.textContent = '신청 대상 본부가 아닙니다. 목록에 등록된 기존 DB 사용 본부를 선택해 주세요.'; err.hidden = false; return; }
     var regions = [$('p-r1').value, $('p-r2').value, $('p-r3').value].map(function (v) { return (v || '').trim(); }).filter(Boolean);
     if (!regions.length) { err.textContent = '희망지역 1순위를 선택해 주세요.'; err.hidden = false; return; }
     var dup = regions.filter(function (r, i) { return regions.indexOf(r) !== i; });
     if (dup.length) { err.textContent = '같은 지역을 두 번 선택했습니다: ' + dup[0]; err.hidden = false; return; }
     if (!P.file) { err.textContent = '작성한 신청서를 촬영하거나 첨부해 주세요.'; err.hidden = false; return; }
-    if (!P.to || P.to.hq !== hq) { try { P.to = await DB.api('public.hqTo', { hq: hq }); } catch (e) { P.to = null; } }
-    if (P.to && P.to.full && !window.confirm(toAlertText(P.to))) return;
+    // 제출 직전 본인 확인으로 실제 소속(매핑된 경우)을 반영한 TO 확인. 확인 실패·미등록·미매핑이면 선택 본부 기준.
+    var pc = null;
+    try { pc = await DB.api('public.applyPrecheck', { no: no, name: name, phone: phone, hq: hq }); } catch (e) { pc = null; }
+    if (!pc) { try { pc = await DB.api('public.hqTo', { hq: hq }); } catch (e) { pc = null; } }
+    if (pc && pc.state !== 'ok') { if (!window.confirm(toAlertText(pc))) return; }
     if (!(await confirmNotices())) return;
     var btn = $('p-submit'); btn.disabled = true; btn.textContent = '업로드 중…';
     try {
@@ -250,7 +270,7 @@
       P.file = null; $('p-filechip').innerHTML = '';
       var done = $('p-done'); done.hidden = false;
       done.innerHTML = '<div class="result-top"><div class="result-who">' + esc(r.name) + ' 님 신청 ' + (r.resubmitted ? '재접수 (보완 반영)' : '접수') + ' <span>· ' + esc(monthKo(r.month)) + '</span></div>' + pillOf('접수') + '</div>' +
-        '<div class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(r.id) + '</dd></div>' + (r.reason ? '<div class="kv-row"><dt>안내</dt><dd style="color:var(--stop)">' + esc(r.reason) + ' — 본부 TO 가 차 있어 자리가 나면 순서대로 배정됩니다.</dd></div>' : '') + '<div class="kv-row"><dt>다음</dt><dd>RP영업지원팀이 신청서를 확인하고 배정을 확정합니다. 확정되면 위 사용인번호 · 이름 · 휴대폰번호로 로그인해 배정 결과를 볼 수 있습니다.</dd></div></div>';
+        '<div class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(r.id) + '</dd></div>' + (r.org_mismatch ? '<div class="kv-row"><dt>확인</dt><dd style="color:var(--warn)">선택한 본부가 등록 소속과 달라 관리자가 확인 후 처리합니다.</dd></div>' : '') + (r.reason ? '<div class="kv-row"><dt>안내</dt><dd style="color:var(--stop)">' + esc(r.reason) + ' — 본부 TO 가 차 있어 자리가 나면 순서대로 배정됩니다.</dd></div>' : '') + '<div class="kv-row"><dt>다음</dt><dd>RP영업지원팀이 신청서를 확인하고 배정을 확정합니다. 확정되면 위 사용인번호 · 이름 · 휴대폰번호로 로그인해 배정 결과를 볼 수 있습니다.</dd></div></div>';
       done.scrollIntoView({ behavior: 'smooth', block: 'center' });
       toast((r.resubmitted ? '신청서를 다시 접수했습니다. 접수번호 ' : '접수되었습니다. 접수번호 ') + r.id, 'ok');
       ['p-no', 'p-name', 'p-hq', 'p-br', 'p-phone'].forEach(function (id) { $(id).value = ''; });
@@ -304,12 +324,13 @@
   function appCardHtml(a, opts) {
     opts = opts || {};
     var cls = a.status === '반려' ? 'stop' : (a.status === '접수완료' ? 'ok' : (a.status === '보완' ? 'warn' : ''));
-    return '<div class="result ' + cls + '"><div class="result-top"><div class="result-who">' + esc(a.name) + ' <span>· ' + esc(a.br || a.hq) + '</span> ' + (a.type === '제외' ? pillOf('제외 신청') : '<span class="pill info">신규 신청</span>') + '</div>' + pillOf(statusLabel(a)) + '</div>' +
+    return '<div class="result ' + cls + '"><div class="result-top"><div class="result-who">' + esc(a.name) + ' <span>· ' + esc(a.br || a.hq) + '</span> ' + (a.type === '제외' ? pillOf('제외 신청') : (a.type === '계속' ? '<span class="pill ok">계속 사용</span>' : '<span class="pill info">신규 신청</span>')) + '</div>' + pillOf(statusLabel(a)) + '</div>' +
       timelineHtml(a) +
       '<dl class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(a.id) + '</dd></div>' +
       '<div class="kv-row"><dt>접수일</dt><dd class="mono">' + esc(a.date) + (a.by ? ' <span class="helper">· 대리 신청: ' + esc(a.by) + '</span>' : '') + '</dd></div>' +
       (a.type === '제외' ? '<div class="kv-row"><dt>적용</dt><dd>다음 달부터 배정 중단</dd></div>' : '<div class="kv-row"><dt>희망지역</dt><dd>' + esc(String(a.regions).split(',').map(function (r, i) { return (i + 1) + '순위 ' + r.trim(); }).join(' · ')) + ' · 배정수량 ' + a.qty + '건</dd></div>') +
-      '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + esc(a.file) + ' <span class="helper">(Drive 저장됨)</span></dd></div>' +
+      (a.type === '계속' ? '<div class="kv-row"><dt>신청서</dt><dd>계속 사용 (신청서 불필요 · 전월 배정·피드백 완료로 자동 등록)</dd></div>' : '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + esc(a.file) + ' <span class="helper">(Drive 저장됨)</span></dd></div>') +
+      (a.to_in === 'TO밖' ? '<div class="kv-row"><dt>TO</dt><dd style="color:var(--stop)">본부 TO 대기 (순번 ' + esc(a.to_rank) + ')</dd></div>' : '') +
       (allocLabel(a) ? '<div class="kv-row"><dt>배정 결과</dt><dd>' + esc(allocLabel(a)) + '</dd></div>' : '') + '</dl>' +
       (a.reason ? '<div class="reason"><b>' + (a.status === '반려' ? '반려 사유' : (a.status === '보완' ? '보완 요청 사유' : '처리 메모')) + '</b><br>' + esc(a.reason) + '</div>' : '') +
       (a.status === '보완' ? '<div class="note alert" style="margin-top:8px"><b>신청서를 다시 올려 주세요</b>위 사유를 반영해 신청서를 다시 작성·촬영한 뒤 「신청서 다시 올리기」로 제출하면 다시 접수 상태가 됩니다.</div>' : '') +
@@ -351,24 +372,51 @@
   /** 신청자의 관리자(본부장) 이름·연락처 셀. 같은 사업단·지점의 장이 있으면 아래에 작게 함께 표시. */
   function mgrCell(hq, unit, br) {
     var list = (A.mgrs && A.mgrs[hq]) || [];
-    if (!list.length) return '<span class="helper" style="color:var(--warn)">본부장 미등록</span>';
+    if (!list.length) return '<span class="helper" style="color:var(--warn)">담당 관리자 미등록</span>';
     function one(m) { return esc(m.role) + ' ' + esc(m.name) + (m.contact ? ' · <a class="link mono" href="tel:' + esc(m.contact.replace(/-/g, '')) + '">' + esc(m.contact) + '</a>' : ' <span class="helper">(연락처 없음)</span>'); }
     var heads = list.filter(function (m) { return m.role === '본부장'; });
-    var subs = list.filter(function (m) { return m.role !== '본부장' && ((unit && m.unit === unit) || (br && m.br === br)); });
-    if (!heads.length) heads = list.slice(0, 1);
+    var subs = list.filter(function (m) { return m.role === '사업단장' ? unit && m.unit === unit : m.role === '지점장' && br && m.br === br && m.unit === (unit || ''); });
+    if (!heads.length && !subs.length) return '<span class="helper" style="color:var(--warn)">담당 관리자 미등록</span>';
     return heads.map(function (m) { return '<div>' + one(m) + '</div>'; }).join('') + subs.map(function (m) { return '<div class="cell-sub">' + one(m) + '</div>'; }).join('');
   }
+  /** 관리자 접수함 신청자 셀의 소속 줄 + 소속확인 배지 */
+  function orgCellLine(a) {
+    var mapped = a.org === '확인' || a.org === '본부불일치';
+    var badge = a.org === '본부불일치' ? ' <span class="pill warn">본부불일치</span>' : a.org === '이름불일치' ? ' <span class="pill stop">이름불일치</span>' : mapped ? ' <span class="pill ok">확인</span>' : ' <span class="pill neutral">소속 확인 전</span>';
+    var txt = mapped ? '소속 ' + esc([a.mhq, a.munit, a.mbr].filter(Boolean).join(' · ')) : (a.org === '이름불일치' ? '인사 소속 ' + esc([a.mhq, a.munit, a.mbr].filter(Boolean).join(' · ')) : '기재 지점 ' + esc(a.br || '—'));
+    return '<span class="cell-sub">' + txt + badge + '</span>';
+  }
+  /** 계속 사용자 막대: 자동 반영·검토 완료 상태 + 다시 반영 / 검토 완료 버튼 */
+  function contBarHtml() {
+    var c = A.cont || {}, r = A.contResult;
+    var over = Object.keys(A.toByHq || {}).filter(function (h) { return A.toByHq[h].cont_over; }).map(function (h) { return h + ' ' + A.toByHq[h].continuing + '/' + A.toByHq[h].limit; });
+    var h = '<div class="note" id="cont-bar" style="margin-bottom:10px"><b>계속 사용자</b> 전월 배정 + 피드백 제출완료자는 이번 달 「계속」 접수완료로 자동 등록됩니다. ' +
+      (c.reviewed ? '<span class="pill ok">검토 완료</span> ' + esc(String(c.at || '').slice(0, 16).replace('T', ' ')) + ' ' + esc(c.by || '') : '<span class="pill neutral">검토 전</span>') +
+      (c.synced_at ? ' <span class="helper">· 자동 반영 ' + esc(String(c.synced_at).slice(0, 16).replace('T', ' ')) + '</span>' : '') +
+      ' <button class="btn-ghost btn-sm" type="button" id="c-sync">다시 반영</button> <button class="btn btn-sm" type="button" id="c-review" data-done="' + (c.reviewed ? '0' : '1') + '">' + (c.reviewed ? '검토 완료 취소' : '검토 완료') + '</button>' +
+      (over.length ? '<div style="color:var(--stop);margin-top:6px">계속 사용자만으로 한도 초과: ' + esc(over.join(' · ')) + ' — 관리자가 반려하거나 본부 TO 예외(hq_to_rules)로 조정하세요.</div>' : '') +
+      (c.error ? '<div style="color:var(--stop);margin-top:6px">자동 반영 오류: ' + esc(c.error) + '</div>' : '');
+    if (r) {
+      var sk = r.skipped || {};
+      h += '<details open style="margin-top:6px"><summary class="helper" style="cursor:pointer">다시 반영 결과: 생성 ' + r.created + ' · 전환 ' + r.converted + ' · 되살림 ' + r.revived + ' · 해제 ' + r.retracted + ' · 갱신 ' + r.updated + '</summary>' +
+        '<div class="helper">계속 사용자가 아닌 전월 배정자 — 피드백 미완료 ' + (sk.feedback || []).length + '명' + ((sk.feedback || []).length ? ' (' + esc((sk.feedback || []).slice(0, 20).join(', ')) + ')' : '') + ' · 사용 중지·본부 없음 ' + (sk.inactive || []).length + '명 · users 없음 ' + (sk.nouser || []).length + '명 · 제외 신청 ' + (sk.excluded || []).length + '명</div></details>';
+    }
+    return h + '</div>';
+  }
   function inboxHtml() {
-    var h = '<div class="sec"><h2 class="sec-title">신청 접수함</h2><p class="sec-desc">신청서 파일을 열어 확인하고 상태를 바꿉니다. <b>접수완료</b>로 바꾸면 확정(로그인 가능·TO 사용·배정 대상)이고, <b>보완</b>은 사유와 함께 사용인에게 다시 올리라고 돌려보내는 것입니다. 배정 결과는 상태 아래에 따로 표시되며 ⑤ 결과 파일을 올리면 채워집니다.</p>' +
+    var h = contBarHtml() + '<div class="sec"><h2 class="sec-title">신청 접수함</h2><p class="sec-desc">신청서 파일을 열어 확인하고 상태를 바꿉니다. <b>접수완료</b>로 바꾸면 확정(로그인 가능·TO 사용·배정 대상)이고, <b>보완</b>은 사유와 함께 사용인에게 다시 올리라고 돌려보내는 것입니다. 배정 결과는 상태 아래에 따로 표시되며 ⑤ 결과 파일을 올리면 채워집니다.</p>' +
       '<div class="bulkbar"><span>선택 <span class="cnt" id="b-cnt">0</span>건</span><select id="b-status"><option value="">상태 선택</option>' + STATUS_ALL.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select>' +
       '<input id="b-reason" placeholder="사유 (선택)" style="flex:1;min-width:140px"><button class="btn-ghost btn-sm" type="button" id="b-reason-to" title="사유 칸에 TO 초과 문구를 넣습니다">TO 초과 사유</button><button class="btn btn-sm" type="button" id="b-apply">선택 건 일괄 변경</button>' +
-      '<button class="btn-ghost btn-sm" type="button" data-up="allocations">배정 결과 파일로 일괄 반영</button><button class="btn-ghost btn-sm" type="button" id="b-sample">결과 파일 샘플</button></div>' +
+      '<button class="btn-ghost btn-sm" type="button" data-up="allocations">배정 결과 파일로 일괄 반영</button><button class="btn-ghost btn-sm" type="button" id="b-sample">결과 파일 샘플</button>' +
+      '<select id="b-filter" title="구분 필터">' + ['전체', '신규', '계속', '제외'].map(function (f) { return '<option' + ((A.filter || '전체') === f ? ' selected' : '') + '>' + f + '</option>'; }).join('') + '</select>' +
+      (function () { var n = A.apps.filter(function (a) { return a.to_in === 'TO밖'; }).length; return n ? '<span class="pill stop">TO 밖 ' + n + '</span>' : ''; })() + '</div>' +
       '<div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="b-all"></th><th>접수번호</th><th>신청자</th><th>관리자 (본부장)</th><th>희망지역</th><th>신청서</th><th>상태</th><th>사유</th></tr></thead><tbody>';
     if (!A.apps.length) h += '<tr><td colspan="8" class="dash">이번 달 신청이 없습니다.</td></tr>';
     A.apps.forEach(function (a, i) {
-      h += '<tr><td><input type="checkbox" data-sel="' + i + '"></td><td class="mono">' + esc(a.id.slice(3)) + (a.resend ? '<span class="cell-sub" style="color:var(--warn)">재발송 요청</span>' : '') + '</td><td class="name">' + esc(a.name) + (a.type === '제외' ? ' ' + pillOf('제외 신청') : '') + '<span class="cell-sub">' + esc([a.hq, a.br].filter(Boolean).join(' · ')) + (a.by ? ' · 대리 ' + esc(a.by) : '') + (function () { var t = A.toByHq && A.toByHq[a.hq]; return t ? ' · <span style="color:' + (t.full ? 'var(--stop)' : 'var(--sub)') + '">TO ' + t.used + '/' + t.limit + (t.full ? ' 초과' : '') + '</span>' : ''; })() + '</span></td><td>' + mgrCell(a.hq, a.unit, a.br) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions) + ' · ' + a.qty) + '</td>' +
-        '<td><a class="link thumb-hover" data-thumb="' + esc((String(a.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(a.file_url) + '" target="_blank" rel="noopener">열기</a></td>' +
-        '<td><select data-app="' + i + '">' + STATUS_ALL.map(function (s) { return '<option' + (s === a.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + '</td>' +
+      if (A.filter && A.filter !== '전체' && a.type !== A.filter) return;
+      h += '<tr><td><input type="checkbox" data-sel="' + i + '"></td><td class="mono">' + esc(a.id.slice(3)) + (a.resend ? '<span class="cell-sub" style="color:var(--warn)">재발송 요청</span>' : '') + '</td><td class="name">' + esc(a.name) + (a.type === '제외' ? ' ' + pillOf('제외 신청') : (a.type === '계속' ? ' <span class="pill ok">계속</span>' : '')) + '<span class="cell-sub">신청 ' + esc(a.hq) + (a.by ? ' · 대리 ' + esc(a.by) : '') + (function () { var t = A.toByHq && A.toByHq[a.to_hq || a.hq]; return t ? ' · ' + ((a.to_hq || a.hq) !== a.hq ? 'TO본부 <b>' + esc(a.to_hq) + '</b> ' : '') + '<span style="color:' + (t.state !== 'ok' ? 'var(--stop)' : 'var(--sub)') + '">TO 계속 ' + (t.continuing || 0) + ' · 확정 ' + t.confirmed + ' · 대기 ' + t.waiting + ' / ' + t.limit + '</span>' + (t.reviewed === false ? ' <span class="pill neutral">검토 전</span>' : '') : ''; })() + (a.to_in ? '<br>TO 순번 ' + esc(a.to_rank) + (A.toByHq && A.toByHq[a.to_hq || a.hq] ? ' / ' + A.toByHq[a.to_hq || a.hq].limit : '') + (a.to_in === 'TO밖' ? ' <span class="pill stop">TO 밖</span>' : '') : '') + '</span>' + orgCellLine(a) + '</td><td>' + (a.org === '확인' || a.org === '본부불일치' ? mgrCell(a.mhq, a.munit, a.mbr) : mgrCell(a.hq, '', '')) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions) + ' · ' + a.qty) + '</td>' +
+        (a.type === '계속' ? '<td class="dash">—</td>' : '<td><a class="link thumb-hover" data-thumb="' + esc((String(a.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(a.file_url) + '" target="_blank" rel="noopener">열기</a></td>') +
+        '<td><select data-app="' + i + '">' + STATUS_ALL.map(function (s) { return '<option' + (s === a.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + (a.by_proc === '자동(계속)' ? '<span class="cell-sub">처리자 자동(계속)</span>' : '') + '</td>' +
         '<td><input data-reason="' + i + '" value="' + esc(a.reason) + '" placeholder="사유 · 메모" style="min-width:160px"></td></tr>';
     });
     h += '</tbody></table></div></div>';
@@ -379,7 +427,7 @@
     el.innerHTML = loadingHtml('접수함을 불러오는 중…');
     try {
       var r = await Promise.all([call('admin.applications'), call('admin.config')]);
-      A.apps = r[0].applications; A.month = r[0].month; A.toByHq = r[0].to_by_hq || {}; A.mgrs = r[0].managers_by_hq || {}; A.cfg = r[1].config;
+      A.apps = r[0].applications; A.month = r[0].month; A.toByHq = r[0].to_by_hq || {}; A.mgrs = r[0].managers_by_hq || {}; A.cfg = r[1].config; A.cont = r[0].cont || {};
     } catch (e) { el.innerHTML = errorHtml(e); return; }
     el.innerHTML = inboxHtml() + '<div id="apply-checks"></div>';
     var busy = false;
@@ -391,6 +439,24 @@
     $('b-reason-to').addEventListener('click', function () { $('b-reason').value = '본부 TO(' + (A.cfg.hq_to_default || '10') + '명) 초과'; $('b-status').value = '반려'; });
     function selected() { return Array.prototype.map.call(el.querySelectorAll('input[data-sel]:checked'), function (c) { return A.apps[+c.dataset.sel].id; }); }
     function refreshCnt() { $('b-cnt').textContent = selected().length; }
+    /** 접수완료로 확정하기 전 확인: TO 밖 건 포함 · 계속 사용자 검토 전 */
+    function confirmConfirm(ids, st) {
+      if (st !== '접수완료') return true;
+      var out = ids.filter(function (id) { var a = A.apps.filter(function (x) { return x.id === id; })[0]; return a && a.to_in === 'TO밖'; }).length;
+      if (out && !window.confirm('TO 밖 ' + out + '건이 포함되어 있습니다. 확정해도 이번 달 배정 대상에서 빠질 수 있습니다(PC 도구 기준). 계속할까요?')) return false;
+      if (!(A.cont && A.cont.reviewed) && !window.confirm('계속 사용자 검토 전입니다. 확정해도 이후 계속 사용자 반영으로 TO 밖이 될 수 있습니다. 계속할까요?')) return false;
+      return true;
+    }
+    $('b-filter').addEventListener('change', function () { A.filter = $('b-filter').value; run(async function () {}); });
+    $('c-sync').addEventListener('click', function () { run(async function () { var r = await call('admin.continueSync'); A.contResult = r.result; }, '계속 사용자 명단을 다시 반영했습니다.'); });
+    $('c-review').addEventListener('click', function () {
+      var done = $('c-review').dataset.done === '1';
+      if (done) {
+        var pend = (A.cont && A.cont.fb_pending) || 0;
+        if (!window.confirm('전월 피드백 확인을 마쳤고 PC 도구 컷오프 결과(반려 포함)를 반영했나요?' + (pend ? '\n\n⚠ 전월 피드백 중 검토중·부분제출이 ' + pend + '건 남아 있습니다. 이후 제출완료로 바뀌면 계속 사용자가 늘고 검토 완료 표시가 해제됩니다.' : '') + '\n검토 완료로 표시할까요?')) return;
+      }
+      run(async function () { await call('admin.continueReview', { done: done }); }, done ? '검토 완료로 표시했습니다.' : '검토 완료 표시를 취소했습니다.');
+    });
     el.querySelectorAll('input[data-sel]').forEach(function (c) { c.addEventListener('change', refreshCnt); });
     $('b-all').addEventListener('change', function () { el.querySelectorAll('input[data-sel]').forEach(function (c) { c.checked = $('b-all').checked; }); refreshCnt(); });
     $('b-apply').addEventListener('click', function () {
@@ -398,10 +464,12 @@
       if (!ids.length) { toast('처리할 신청을 체크해 주세요.', 'stop'); return; }
       if (!st) { toast('바꿀 상태를 선택해 주세요.', 'stop'); return; }
       if (st === '보완' && !rs) { toast('보완 처리에는 사유를 입력해 주세요. 사용인 화면에 그대로 표시됩니다.', 'stop'); $('b-reason').focus(); return; }
+      if (!confirmConfirm(ids, st)) return;
       run(async function () { await call('admin.setStatus', { ids: ids, status: st, reason: rs }); }, ids.length + '건을 ' + st + ' 로 일괄 변경했습니다.');
     });
     el.querySelectorAll('select[data-app]').forEach(function (s) { s.addEventListener('change', function () { var a = A.apps[+s.dataset.app]; var inp = el.querySelector('input[data-reason="' + s.dataset.app + '"]'), rs = inp.value.trim();
       if (s.value === '보완' && !rs) { toast('보완 처리에는 사유를 입력해 주세요. 사유 칸에 적은 뒤 다시 선택하세요.', 'stop'); s.value = a.status; inp.focus(); return; }
+      if (!confirmConfirm([a.id], s.value)) { s.value = a.status; return; }
       run(async function () { await call('admin.setStatus', { ids: [a.id], status: s.value, reason: rs }); }, a.id + ' → ' + s.value); }); });
     el.querySelectorAll('input[data-reason]').forEach(function (i) { i.addEventListener('change', function () { var a = A.apps[+i.dataset.reason]; run(async function () { await call('admin.setStatus', { ids: [a.id], status: a.status, reason: i.value.trim() }); }, '사유를 저장했습니다.'); }); });
     $('b-sample').addEventListener('click', function () {
@@ -449,12 +517,15 @@
     S.hqTo = data.to || null;
     if (data.to) {
       var t = data.to;
-      html += '<div class="sec"><h2 class="sec-title">' + esc(t.hq) + ' TO 사용 현황</h2>' +
-        '<div class="kpis"><div class="kpi ' + (t.full ? 'warn' : 'accent') + '"><span class="kpi-label">TO 사용</span><span class="kpi-value mono">' + t.used + '<small>/ ' + t.limit + '명</small></span></div>' +
-        '<div class="kpi"><span class="kpi-label">남은 자리</span><span class="kpi-value mono">' + Math.max(0, t.limit - t.used) + '<small>명</small></span></div>' +
-        '<div class="kpi"><span class="kpi-label">접수 대기</span><span class="kpi-value mono">' + t.waiting + '<small>명</small></span></div></div>' +
-        (t.full ? '<div class="note alert"><b>TO 가 모두 사용 중입니다</b>새 신청은 접수되지만 자리가 날 때까지 「배정 대기」로 승인될 수 있습니다. 제외 신청으로 자리를 비우면 순서대로 배정됩니다.</div>' : '') +
-        '<details><summary class="helper" style="cursor:pointer">사용 중인 사용인 ' + t.used + '명 보기</summary><div class="chips" style="margin-top:6px">' + (t.used_list || []).map(function (u) { return '<span class="chip">' + esc(u.name) + (u.br ? ' · ' + esc(u.br) : '') + '</span>'; }).join('') + '</div></details></div><hr class="rule">';
+      html += '<div class="sec"><h2 class="sec-title">' + esc(t.hq) + ' TO 현황 (이번 달 · 신청본부 기준)' + (t.reviewed === false ? ' <span class="pill neutral">검토 전</span>' : '') + '</h2>' +
+        '<div class="kpis"><div class="kpi ' + (t.state !== 'ok' ? 'warn' : 'accent') + '"><span class="kpi-label">계속 사용자</span><span class="kpi-value mono">' + (t.continuing || 0) + '<small>/ ' + t.limit + '명</small></span></div>' +
+        '<div class="kpi"><span class="kpi-label">이번 달 확정</span><span class="kpi-value mono">' + t.confirmed + '<small>명</small></span></div>' +
+        '<div class="kpi"><span class="kpi-label">접수 대기</span><span class="kpi-value mono">' + t.waiting + '<small>명</small></span></div>' +
+        '<div class="kpi"><span class="kpi-label">남은 자리</span><span class="kpi-value mono">' + Math.max(0, t.limit - (t.total !== undefined ? t.total : t.confirmed + t.waiting)) + '<small>명</small></span></div></div>' +
+        (t.state !== 'ok' ? '<div class="note alert"><b>' + (t.state === 'confirmed_full' ? '확정 인원이 TO 에 도달했습니다' : '확정과 대기를 합치면 TO 를 넘었습니다') + '</b>새 신청은 접수되지만 자리가 날 때까지 「배정 대기」로 처리될 수 있습니다. 계속 사용자가 가장 먼저 자리를 차지합니다.</div>' : '') +
+        '<details><summary class="helper" style="cursor:pointer">계속 ' + (t.continuing || 0) + '명 · 확정 ' + t.confirmed + '명 보기</summary><div class="chips" style="margin-top:6px">' +
+        (t.continuing_list || []).map(function (u) { return '<span class="chip">계속 · ' + esc(u.name) + (u.br ? ' · ' + esc(u.br) : '') + '</span>'; }).join('') +
+        (t.confirmed_list || []).map(function (u) { return '<span class="chip">' + esc(u.name) + (u.br ? ' · ' + esc(u.br) : '') + '</span>'; }).join('') + '</div></details></div><hr class="rule">';
     }
     html += '<div class="sec"><h2 class="sec-title">' + esc(S.boot.scope) + ' 신청 진행상황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 · 범위 안의 사용인만 표시됩니다. 산하 사용인 대신 신규·제외 신청을 올리거나, 접수·보완 상태인 신청을 취소할 수 있습니다. 보완 요청 건은 신청서를 다시 올릴 수 있습니다.</p>' +
       '<div class="kpis"><div class="kpi accent"><span class="kpi-label">신규 신청</span><span class="kpi-value mono">' + cnt.nw + '<small>건</small></span></div>' +
@@ -469,8 +540,10 @@
     rows.forEach(function (r) {
       var u = r.u, a = r.a;
       html += '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub">' + esc([u.unit, u.br].filter(Boolean).join(' · ')) + '</span></td>';
+      var orgLine = a ? (a.org === '확인' || a.org === '본부불일치' ? esc([a.mhq, a.munit, a.mbr].filter(Boolean).join(' · ')) : '<span style="color:var(--muted)">소속 확인 전</span>') : '';
+      if (a) html = html.replace(/<\/span><\/td>$/, '</span>' + (orgLine ? '<span class="cell-sub">' + orgLine + '</span>' : '') + '</td>');
       if (!a) { html += '<td class="dash">—</td><td class="dash">—</td><td class="dash">—</td><td>' + pillOf('미신청') + '</td><td class="dash">—</td><td></td></tr>'; return; }
-      html += '<td>' + (a.type === '제외' ? pillOf('제외 신청') : '<span class="pill info">신규</span>') + (a.by ? '<span class="cell-sub">대리 ' + esc(a.by) + '</span>' : '') + '</td><td class="mono">' + esc(a.date.slice(5)) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions)) + '</td><td>' + pillOf(statusLabel(a)) + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + '</td><td class="why">' + (a.reason ? esc(a.reason) : '<span class="dash">—</span>') + '</td>' +
+      html += '<td>' + (a.type === '제외' ? pillOf('제외 신청') : (a.type === '계속' ? '<span class="pill ok">계속</span>' : '<span class="pill info">신규</span>')) + (a.by ? '<span class="cell-sub">대리 ' + esc(a.by) + '</span>' : '') + (a.to_in ? '<span class="cell-sub" style="color:' + (a.to_in === 'TO밖' ? 'var(--stop)' : 'var(--sub)') + '">TO 순번 ' + esc(a.to_rank) + (a.to_in === 'TO밖' ? ' · TO 밖' : '') + '</span>' : '') + '</td><td class="mono">' + esc(a.date.slice(5)) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions)) + '</td><td>' + pillOf(statusLabel(a)) + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + '</td><td class="why">' + (a.reason ? esc(a.reason) : '<span class="dash">—</span>') + '</td>' +
         '<td><div class="btn-row" style="flex-wrap:nowrap;margin:0">' + (a.status === '보완' ? '<button class="btn btn-sm" type="button" data-reopen="' + esc(a.id) + '" data-rtype="' + esc(a.type) + '" data-rno="' + esc(a.no) + '">다시 올리기</button>' : '') + (canCancel(a) ? '<button class="btn-ghost btn-sm danger" type="button" data-cancel="' + esc(a.id) + '">취소</button>' : '') + '</div></td></tr>';
     });
     html += '</tbody></table></div><p class="helper">승인·반려·배정 처리는 실무자(어드민)가 합니다. 관리직은 산하 신청 올리기, 보완 건 다시 올리기, 접수·보완 상태 취소까지만 할 수 있습니다.</p>';
@@ -535,10 +608,10 @@
       var dup = regions.filter(function (r, i) { return regions.indexOf(r) !== i; });
       if (dup.length) { toast('같은 지역을 두 번 선택했습니다: ' + dup[0], 'stop'); return; }
       payload.regions = regions;
-      if (isManager() && S.hqTo && S.hqTo.full) {
-        var tgt = $('a-who').value, already = (S.hqTo.used_list || []).some(function (u) { return String(u.no) === String(tgt); });
-        if (!already && !window.confirm(toAlertText(S.hqTo))) return;
-      }
+      try {
+        var pc2 = await call('apply.precheck', { target_no: payload.target_no || '', app_id: payload.app_id || '' });
+        if (pc2 && pc2.state !== 'ok' && !window.confirm(toAlertText(pc2))) return;
+      } catch (e) { /* 사전 확인 실패는 제출을 막지 않음 (서버가 사유를 기재) */ }
       if (!(await confirmNotices())) return;
     }
     var btn = $('a-submit'); btn.disabled = true; btn.textContent = '업로드 중…';
@@ -971,7 +1044,7 @@
       '<div class="field"><label>수량 적용 기준</label><p class="helper">직책과 관계없이 모든 신청자에게 설정한 수량을 동일하게 적용합니다.</p></div></div>' +
       '<div class="row3"><div class="field"><label for="c-to">본부 TO 기본값 (명)</label><input id="c-to" class="mono" inputmode="numeric" value="' + esc(A.cfg.hq_to_default || '10') + '"></div>' +
       '<div class="field"><label for="c-torules">본부별 TO 예외 (본부명=수, 쉼표)</label><input id="c-torules" value="' + esc(A.cfg.hq_to_rules || '') + '" placeholder="예: 리치본부=12"></div>' +
-      '<div class="field"><label for="c-hqlist">본부 드롭다운에 추가할 본부명 (쉼표)</label><input id="c-hqlist" value="' + esc(A.cfg.hq_list || '') + '" placeholder="명단에 없는 본부를 미리 등록"></div></div>' +
+      '<div class="field"><label for="c-hqlist">신청 가능한 기존 DB 사용 본부 (쉼표)</label><input id="c-hqlist" value="' + esc(A.cfg.hq_list || '') + '" placeholder="예: 리치본부,서울본부"><span class="helper">여기에 등록한 본부만 신청할 수 있습니다. 비우면 신규 신청이 중지됩니다. 사용자 업로드와 관리자 로그인 권한은 별도로 관리합니다.</span></div></div>' +
       '<b style="font-size:12.5px;display:block;margin-top:6px">접수 기간 <span class="helper">(비우면 상시 접수 · 시작일 00:00 ~ 종료일 23:59 · 기간 밖 제출은 화면·서버에서 모두 막힘 · 종료일을 저장하면 아래 「일정」의 신청서/피드백 마감 줄에 자동 반영)</span></b>' +
       '<div class="row2"><div class="field"><label for="c-aopen">신청서 접수 시작</label><input id="c-aopen" type="date" value="' + esc(A.cfg.apply_open || '') + '"></div><div class="field"><label for="c-aclose">신청서 접수 종료</label><input id="c-aclose" type="date" value="' + esc(A.cfg.apply_close || '') + '"></div></div>' +
       '<div class="row2"><div class="field"><label for="c-fopen">피드백 접수 시작</label><input id="c-fopen" type="date" value="' + esc(A.cfg.feedback_open || '') + '"></div><div class="field"><label for="c-fclose">피드백 접수 종료</label><input id="c-fclose" type="date" value="' + esc(A.cfg.feedback_close || '') + '"></div></div>' +
@@ -999,8 +1072,8 @@
     $('u-export').addEventListener('click', function () {
       try {
         // 최초신청월·직전배정월·직전피드백 = PC 도구의 업적 컷오프 유예(신청 3개월 이내) · 피드백 미제출 제외 판정에 쓰는 열
-        var aoa = [['접수번호', '배정월', '구분', '사용인번호', '이름', '본부', '사업단', '지점', '희망지역', '희망수량', '메모', '상태', '사유', '접수일시', '대리신청자', '최초신청월', '직전배정월', '직전피드백']];
-        A.apps.forEach(function (a) { aoa.push([a.id, a.month, a.type, a.no, a.name, a.hq, a.unit, a.br, a.regions, a.qty, a.memo, a.status, a.reason, a.at, a.by, a.first_month || '', a.prev_alloc || '', a.prev_fb || '']); });
+        var aoa = [['접수번호', '배정월', '구분', '사용인번호', '이름', '본부', '사업단', '지점', '희망지역', '희망수량', '메모', '상태', '사유', '접수일시', '대리신청자', '최초신청월', '직전배정월', '직전피드백', '관리본부', '관리사업단', '관리지점', '소속확인', 'TO순번', 'TO구분', 'TO본부']];
+        A.apps.forEach(function (a) { aoa.push([a.id, a.month, a.type, a.no, a.name, a.hq, a.unit, a.br, a.regions, a.qty, a.memo, a.status, a.reason, a.at, a.by, a.first_month || '', a.prev_alloc || '', a.prev_fb || '', a.mhq || '', a.munit || '', a.mbr || '', a.org || '', a.to_rank === undefined ? '' : a.to_rank, a.to_in || '', a.to_hq || '']); });
         var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'applications');
         XLSX.writeFile(wb, 'applications_' + A.month.replace('-', '') + '.csv', { bookType: 'csv' });
       } catch (e) { toast('파일 저장에 실패했습니다.', 'stop'); }
@@ -1112,20 +1185,6 @@
   function activePanel() { var p = document.querySelector('.panel.active'); return p ? p.id : ''; }
   async function rerenderActive() { if (activePanel() === 'apply') await renderInbox(); else await renderAdmin(); }
   function checksBox() { return activePanel() === 'apply' ? $('apply-checks') : $('adm-checks'); }
-  /* 배정자 마스터 업로드 방식 선택 → 'merge' | 'replace' | '' (올리지 않음) */
-  function chooseUploadMode(desc) {
-    return new Promise(function (resolve) {
-      var m = $('upmode-modal'), btns = Array.prototype.slice.call(m.querySelectorAll('[data-upmode]'));
-      $('um-desc').textContent = desc;
-      function close(v) { m.hidden = true; btns.forEach(function (b) { b.onclick = null; }); m.onclick = null; document.removeEventListener('keydown', onKey); resolve(v); }
-      function onKey(ev) { if (ev.key === 'Escape') close(''); }
-      btns.forEach(function (b) { b.onclick = function () { close(b.dataset.upmode); }; });
-      m.onclick = function (ev) { if (ev.target === m) close(''); };
-      document.addEventListener('keydown', onKey);
-      m.hidden = false;
-      btns[0].focus();
-    });
-  }
   $('adm-input').addEventListener('change', async function (e) {
     var f = e.target.files && e.target.files[0], kind = e.target.dataset.kind;
     if (!f) return;
@@ -1152,12 +1211,12 @@
         var extra = header.filter(function (c) { return USERS_ALLOWED.indexOf(c) < 0 && c.indexOf('보험사코드') !== 0; });
         if (extra.length) return fail('허용되지 않은 열: ' + extra.join(', ') + ' (허용: ' + USERS_ALLOWED.join(' · ') + ' · 보험사코드_*)');
         var nN = rows.filter(function (r) { return String(r['사용여부'] || '').toUpperCase() === 'N'; }).length;
-        var mode = await chooseUploadMode(f.name + ' · ' + rows.length + '명' + (nN ? ' (그중 사용여부 N ' + nN + '명)' : ''));
-        if (!mode) { box.innerHTML = ''; toast('업로드하지 않았습니다.', 'stop'); return; }
-        if (mode === 'replace' && !window.confirm('사이트의 사용인 목록을 모두 지우고 이 파일의 사람들만 남깁니다.\n되돌릴 수 없습니다. 계속할까요?')) { box.innerHTML = ''; toast('업로드하지 않았습니다.', 'stop'); return; }
+        if (!window.confirm(f.name + ' · ' + rows.length + '명' + (nN ? ' (그중 사용여부 N ' + nN + '명)' : '') + '\n파일에 있는 사람은 정보를 고치고, 처음 보는 사람은 추가합니다. 파일에 없는 사람은 그대로 둡니다. 이번 달 신청의 소속(본부·사업단·지점)도 함께 연결합니다.')) { box.innerHTML = ''; toast('업로드하지 않았습니다.', 'stop'); return; }
         box.innerHTML = loadingHtml('업로드 중… (' + rows.length + '명)');
-        var r1 = await call('admin.uploadUsers', { rows: rows, mode: mode });
-        box.innerHTML = '<div class="checks"><div class="check pass"><span class="ic">✓</span><div><b>배정자 마스터 업로드 완료</b><small>' + r1.count + '명 · ' + (mode === 'replace' ? '목록 전체 교체' : '바뀐 내용만 반영') + (r1.blocked ? ' · 로그인 차단 ' + r1.blocked + '명' : '') + (r1.no_phone ? ' · 휴대폰 없음 ' + r1.no_phone + '명 (로그인 불가)' : '') + '</small></div></div></div>';
+        var r1 = await call('admin.uploadUsers', { rows: rows, mode: 'merge' });
+        var sy = r1.app_sync || {};
+        box.innerHTML = '<div class="checks"><div class="check pass"><span class="ic">✓</span><div><b>배정자 마스터 업로드 완료</b><small>' + r1.count + '명 · 바뀐 내용만 반영 · 신청 소속 연결: 확인 ' + (sy.matched || 0) + ' · 본부불일치 ' + (sy.mismatch_hq || 0) + ' · 이름불일치 ' + (sy.mismatch_name || 0) + ' · 파일에 없음 ' + (sy.not_in_file || 0) + (r1.blocked ? ' · 로그인 차단 ' + r1.blocked + '명' : '') + (r1.no_phone ? ' · 휴대폰 없음 ' + r1.no_phone + '명 (로그인 불가)' : '') + '</small></div></div>' +
+          ((r1.role_conflict || []).length ? '<div class="check fail"><span class="ic">!</span><div><b>역할 확인 필요 ' + r1.role_conflict.length + '명</b><small>신청 확정 대기자의 인사 역할이 현재 역할과 달라 역할은 바꾸지 않았습니다: ' + esc(r1.role_conflict.slice(0, 10).join(', ')) + '</small></div></div>' : '') + '</div>';
         toast('배정자 마스터 ' + r1.count + '명을 올렸습니다.', 'ok');
       } else if (kind === 'allocations') {
         var month = (rows[0]['배정월'] || A.month || S.boot.month);
