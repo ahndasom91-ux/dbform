@@ -75,7 +75,7 @@ setTimeout(function () { var l = document.getElementById('l-loading'); if (l && 
               <div class="field"><label for="p-phone">휴대폰번호 <span class="req">*</span></label><input id="p-phone" class="mono" inputmode="numeric" placeholder="010-0000-0000" autocomplete="off">
                 <span class="helper">GP에 등록된 본인 휴대폰번호를 입력해 주세요. 하이픈(-)은 선택사항입니다.</span></div>
             </div></div>
-          <div class="stepcard"><div class="sc-head"><div class="sc-no">3</div><div><div class="sc-title">희망지역 (1~3순위)</div><div class="sc-desc">1순위부터 채워지고 부족하면 다음 순위로 넘어갑니다. <span id="p-qty-note"></span></div></div></div>
+          <div class="stepcard"><div class="sc-head"><div class="sc-no">3</div><div><div class="sc-title">희망지역 (1~3순위)</div><div class="sc-desc">1순위부터 채워지고 부족하면 다음 순위로 넘어갑니다.<br> <span id="p-qty-note"></span></div></div></div>
             <div class="fields"><div class="row3">
               <div class="field"><label for="p-r1">1순위 <span class="req">*</span></label><select id="p-r1"></select></div>
               <div class="field"><label for="p-r2">2순위</label><select id="p-r2"></select></div>
@@ -167,10 +167,10 @@ setTimeout(function () { var l = document.getElementById('l-loading'); if (l && 
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nm-title">
     <h2 class="sec-title" id="nm-title">유의사항을 확인해 주세요</h2>
     <p class="sec-desc">아래 항목을 읽고 각각 체크해야 제출할 수 있습니다.</p>
-    <label class="switch"><input type="checkbox" data-notice> 요청지역은 최대 3개까지 가능하며, 지역별 배정수량이 부족할 경우 요청하셨더라도 배정되지 않을 수 있습니다.</label>
+    <label class="switch"><input type="checkbox" data-notice> 요청지역은 최대 3개까지 가능합니다.<br> 지역별 배정수량이 부족할 경우 요청하셨더라도 배정되지 않을 수 있습니다.</label>
     <label class="switch"><input type="checkbox" data-notice> 신청자가 위촉 1개월 이내인 경우 접수가 반려 처리됩니다.</label>
     <label class="switch"><input type="checkbox" data-notice> 수금이관 진행 후 본사로 재이관 요청은 불가합니다.</label>
-    <div class="btn-row"><button class="btn btn-submit" type="button" id="nm-ok" disabled>유의사항을 모두 확인했습니다. 신청서 제출하기</button><button class="btn-ghost" type="button" id="nm-cancel" style="flex:0 0 auto">취소</button></div>
+    <div class="btn-row"><button class="btn btn-submit" type="button" id="nm-ok" disabled>유의사항을 모두 확인했습니다.<br>신청서 제출하기</button><button class="btn-ghost" type="button" id="nm-cancel" style="flex:0 0 auto">취소</button></div>
   </div>
 </div>
 
