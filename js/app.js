@@ -54,7 +54,7 @@
     if (!items || !items.length) return '';
     return '<div class="note alert"><b>' + esc(title) + '</b><ul>' + items.map(function (t) { return '<li>' + esc(t.body || t) + '</li>'; }).join('') + '</ul></div>';
   }
-  function isManager() { return S.me && S.me.role !== '사용인'; }
+  function isManager() { return !!S.me && (S.me.manage === true || S.me.role === '관리자'); }   // 관리 메뉴·산하 처리 (본인 전용 로그인·일반 사용인은 false)
   function isAdmin() { return S.me && S.me.role === '관리자'; }
   function statusLabel(a) { if (a.type !== '제외') return a.status; return { '접수완료': '제외완료' }[a.status] || a.status; }
   function allocLabel(a) { var al = a.alloc; if (!al || !al.status) return ''; if (al.status === '배정') return '배정 ' + al.count + '건'; if (al.status === '보류') return a.type === '제외' ? '' : '보류'; return al.reason ? '미배정 · ' + al.reason : '미배정'; }
@@ -342,15 +342,15 @@
     return '<option value="">' + (blank ? '없음' : '선택하세요') + '</option>' + list.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('');
   }
   function applyFormHtml(type, people) {
-    var forManager = isManager();
+    var forManager = isManager() && !S.applySelf;
     var month = S.boot.month;
     var formUrl = S.boot.config.form_url;
     var formId = (/\/d\/([^\/?#]+)/.exec(formUrl || '') || [])[1];
     var formDl = formId ? 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(formId) : '';
     return '<div class="sec" id="a-form">' +
-      '<h2 class="sec-title">' + monthKo(month) + (type === '제외' ? ' 제외 신청' : ' 신규 신청') + (S.resubmit ? ' <span class="pill wait">보완 재제출 · ' + esc(S.resubmit.id) + '</span>' : '') + (forManager ? ' <span class="helper">(산하 사용인 대리)</span>' : '') + '</h2>' +
+      '<h2 class="sec-title">' + monthKo(month) + (type === '제외' ? ' 제외 신청' : ' 신규 신청') + (S.resubmit ? ' <span class="pill wait">보완 재제출 · ' + esc(S.resubmit.id) + '</span>' : '') + (forManager ? ' <span class="helper">(산하 대리)</span>' : (isManager() ? ' <span class="helper">(본인)</span>' : '')) + '</h2>' +
       '<p class="sec-desc">' + (type === '제외' ? '처리되면 다음 달부터 배정에서 빠집니다. 이미 받은 이번 달 배정분 피드백은 제출해야 합니다.' : '신청서 양식을 받아 작성한 뒤 촬영하거나 파일로 올립니다.') + '</p>' +
-      (forManager ? '<div class="field"><label for="a-who">대상 사용인 <span class="req">*</span></label><select id="a-who">' + people.map(function (u) { return '<option value="' + esc(u.no) + '">' + esc(u.name + ' · ' + (u.br || u.unit || u.hq)) + '</option>'; }).join('') + '</select></div>' : '') +
+      (forManager ? '<div class="field"><label for="a-who">대상 (하위 직책 계정) <span class="req">*</span></label><select id="a-who">' + people.map(function (u) { return '<option value="' + esc(u.no) + '">' + esc(u.name + ' · ' + (u.br || u.unit || u.hq)) + '</option>'; }).join('') + '</select></div>' : '') +
       '<div class="stepcard"><div class="sc-head"><div class="sc-no">1</div><div><div class="sc-title">신청서 양식 받기</div></div></div>' +
       '<div class="btn-row">' + (formUrl ? '<a class="btn-ghost" href="' + esc(formUrl) + '" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none">신청서 양식 열기</a>' +
         (formDl ? '<a class="btn-ghost" href="' + esc(formDl) + '" rel="noopener" style="flex:1;text-align:center;text-decoration:none">⬇ PDF 다운로드</a>' : '') :'<span class="helper">양식 파일이 아직 등록되지 않았습니다. RP영업지원팀 안다솜 과장에게 받은 양식을 사용해 주세요.</span>') + '</div></div>' +
@@ -509,9 +509,16 @@
       return;
     }
 
-    var users = data.users;
+    var users = data.proxy_targets || data.users || [];
     var rows = [];
-    users.forEach(function (u) { var as = apps.filter(function (a) { return a.no === u.no; }); if (!as.length) rows.push({ u: u, a: null }); as.forEach(function (a) { rows.push({ u: u, a: a }); }); });
+    apps.forEach(function (a) { rows.push({ u: { name: a.name, unit: a.unit, br: a.br }, a: a }); });   // 산하 표 = 이번 달 신청·계속 기록이 있는 사람만 (관리만 하는 사람은 넣지 않음)
+    var mineApps = data.mine || [];
+    var hasMineNew = mineApps.some(function (a) { return a.type !== '제외' && a.status !== '반려'; });
+    var hasMineEx = mineApps.some(function (a) { return a.type === '제외' && a.status !== '반려'; });
+    html += '<div class="sec"><h2 class="sec-title">내 DB 신청 <span class="helper">' + monthKo(data.month) + ' · 본인</span></h2>';
+    if (mineApps.length) mineApps.forEach(function (a) { html += appCardHtml(a, { cancel: true }); });
+    else html += '<p class="sec-desc">본인이 DB를 받으려면 신청하세요. 신청하지 않으면 배정 대상이 아닙니다. (관리 역할만으로는 신청·배정 대상이 되지 않습니다)</p>';
+    html += '<div class="btn-row"><button class="btn" type="button" data-open="신규" data-self="1"' + (hasMineNew ? ' disabled' : '') + '>본인 신규 신청</button><button class="btn-ghost" type="button" data-open="제외" data-self="1"' + (hasMineEx ? ' disabled' : '') + '>본인 제외 신청</button></div></div><hr class="rule">';
     var cnt = { nw: 0, ex: 0, ing: 0, done: 0 };
     apps.forEach(function (a) { if (a.type === '제외') cnt.ex++; else cnt.nw++; if (a.status === '접수완료') cnt.done++; else if (a.status !== '반려') cnt.ing++; });
     S.hqTo = data.to || null;
@@ -532,11 +539,11 @@
       '<div class="kpi warn"><span class="kpi-label">제외 신청</span><span class="kpi-value mono">' + cnt.ex + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">진행 중</span><span class="kpi-value mono">' + cnt.ing + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">접수완료</span><span class="kpi-value mono">' + cnt.done + '<small>건</small></span></div></div>' +
-      '<div class="btn-row"><button class="btn" type="button" data-open="신규"' + (users.length ? '' : ' data-empty="1"') + '>산하 사용인 신규 신청</button><button class="btn-ghost" type="button" data-open="제외"' + (users.length ? '' : ' data-empty="1"') + '>산하 사용인 제외 신청</button></div>' +
-      (users.length ? '' : '<p class="helper" style="color:var(--warn)">아직 ' + esc(S.boot.scope) + ' 범위에 등록된 사용인이 없습니다. 배정자 마스터(users)에 본부가 같은 「사용인」 역할의 사람이 올라와야 대리 신청할 수 있습니다.</p>') + '</div>';
+      '<div class="btn-row"><button class="btn" type="button" data-open="신규"' + (users.length ? '' : ' data-empty="1"') + '>산하 대리 신규 신청</button><button class="btn-ghost" type="button" data-open="제외"' + (users.length ? '' : ' data-empty="1"') + '>산하 대리 제외 신청</button></div>' +
+      '<p class="helper">대리 신청 대상은 내 범위의 하위 직책 계정입니다' + (users.length ? '' : ' (지금 범위에 대상이 없습니다)') + '. 산하 표에는 이번 달 신청·계속·배정 기록이 있는 사람만 나옵니다.</p>' + '</div>';
     if (S.applyFormType) html += applyFormHtml(S.applyFormType, users);
     html += '<div class="table-wrap"><table><thead><tr><th>사용인</th><th>구분</th><th>접수일</th><th>희망지역</th><th>진행상태</th><th>사유 · 메모</th><th></th></tr></thead><tbody>';
-    if (!rows.length) html += '<tr><td colspan="7" class="dash">범위 안에 등록된 사용인이 없습니다.</td></tr>';
+    if (!rows.length) html += '<tr><td colspan="7" class="dash">이번 달 신청·계속·배정 기록이 있는 산하 사람이 없습니다.</td></tr>';
     rows.forEach(function (r) {
       var u = r.u, a = r.a;
       html += '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub">' + esc([u.unit, u.br].filter(Boolean).join(' · ')) + '</span></td>';
@@ -555,11 +562,11 @@
   function bindApplyForm(data) {
     var el = $('apply');
     el.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () {
-      if (b.dataset.empty) { toast('산하에 등록된 사용인이 없어 대리 신청할 수 없습니다. 배정자 마스터에 본부가 같은 사용인을 먼저 등록해 주세요.', 'stop'); return; }
-      S.applyFormType = b.dataset.open; S.pendingFile = null; S.resubmit = null; renderApply().then(function () { var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }); });
+      if (b.dataset.empty) { toast('내 범위에 대리 신청할 하위 직책 계정이 없습니다. 사이트 계정·권한 명단에 등록된 하위 직책 계정이 있어야 합니다.', 'stop'); return; }
+      S.applyFormType = b.dataset.open; S.applySelf = b.dataset.self === '1'; S.pendingFile = null; S.resubmit = null; renderApply().then(function () { var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }); });
     el.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', function () { cancelApplication(b.dataset.cancel); }); });
     el.querySelectorAll('[data-reopen]').forEach(function (b) { b.addEventListener('click', function () {
-      S.applyFormType = b.dataset.rtype || '신규'; S.pendingFile = null; S.resubmit = { id: b.dataset.reopen, no: b.dataset.rno };
+      S.applyFormType = b.dataset.rtype || '신규'; S.pendingFile = null; S.resubmit = { id: b.dataset.reopen, no: b.dataset.rno }; S.applySelf = String(b.dataset.rno) === String(S.me.no);
       renderApply().then(function () { var w = $('a-who'); if (w && S.resubmit) w.value = S.resubmit.no; var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     }); });
     var close = $('a-close'); if (close) close.addEventListener('click', function () { S.applyFormType = null; S.pendingFile = null; S.resubmit = null; renderApply(); });
@@ -601,7 +608,7 @@
     if (!S.pendingFile) { toast('신청서 파일을 먼저 촬영하거나 첨부해 주세요.', 'stop'); return; }
     var payload = { type: type, memo: (type === '제외' && $('a-memo')) ? $('a-memo').value.trim() : '' };
     if (S.resubmit) payload.app_id = S.resubmit.id;
-    if (isManager()) payload.target_no = S.resubmit ? S.resubmit.no : $('a-who').value;
+    if (isManager()) { if (S.applySelf) payload.self = true; else payload.target_no = S.resubmit ? S.resubmit.no : $('a-who').value; }
     if (type !== '제외') {
       var regions = [$('a-r1').value, $('a-r2').value, $('a-r3').value].map(function (v) { return (v || '').trim(); }).filter(Boolean);
       if (!regions.length) { toast('희망지역 1순위를 선택해 주세요.', 'stop'); return; }
@@ -609,7 +616,7 @@
       if (dup.length) { toast('같은 지역을 두 번 선택했습니다: ' + dup[0], 'stop'); return; }
       payload.regions = regions;
       try {
-        var pc2 = await call('apply.precheck', { target_no: payload.target_no || '', app_id: payload.app_id || '' });
+        var pc2 = await call('apply.precheck', { target_no: payload.target_no || '', self: !!payload.self, app_id: payload.app_id || '' });
         if (pc2 && pc2.state !== 'ok' && !window.confirm(toAlertText(pc2))) return;
       } catch (e) { /* 사전 확인 실패는 제출을 막지 않음 (서버가 사유를 기재) */ }
       if (!(await confirmNotices())) return;
@@ -644,9 +651,10 @@
       '<div class="kpi warn"><span class="kpi-label">미배정</span><span class="kpi-value mono">' + k.un + '<small>명</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">보류</span><span class="kpi-value mono">' + k.hold + '<small>명</small></span></div></div>' +
       '<div><div class="meter-head"><b>피드백 기재율</b><span class="val"><strong>' + pct + '%</strong> · 배정 ' + k.fbTotal + '건 중 ' + k.fbFilled + '건</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div></div>' +
-      '<hr class="rule"><div class="sec"><h2 class="sec-title">' + (isManager() ? '배정 대상자' : '내 배정 현황') + '</h2>' +
+      (isManager() && !isAdmin() ? '<hr class="rule"><div class="sec"><h2 class="sec-title">내 배정 현황 <span class="helper">본인</span></h2>' + (data.mine ? '<p class="sec-desc">' + pillOf(data.mine.alloc ? data.mine.alloc.status : '접수') + (data.mine.alloc && data.mine.alloc.count ? ' · ' + data.mine.alloc.count + '건' : '') + (data.mine.alloc && data.mine.alloc.reason ? ' · ' + esc(data.mine.alloc.reason) : '') + '</p>' : '<p class="sec-desc">본인 신청·배정 기록이 없습니다. 관리 역할만으로는 배정 대상이 아닙니다.</p>') + '</div>' : '') +
+      '<hr class="rule"><div class="sec"><h2 class="sec-title">' + (isManager() ? '산하 배정 대상자' : '내 배정 현황') + '</h2>' +
       '<div class="table-wrap"><table><thead><tr><th>대상자</th><th>상태</th><th style="text-align:right">배정</th><th style="text-align:right">피드백</th><th>비고</th></tr></thead><tbody>';
-    if (!data.rows.length) h += '<tr><td colspan="5" class="dash">표시할 사용인이 없습니다.</td></tr>';
+    if (!data.rows.length) h += '<tr><td colspan="5" class="dash">' + (isManager() ? '이번 달 신청·계속·배정 기록이 있는 산하 사람이 없습니다.' : '표시할 사용인이 없습니다.') + '</td></tr>';
     data.rows.forEach(function (r) {
       var u = r.user, al = r.alloc, fb = r.feedback;
       h += '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub mono">' + esc(u.no) + ' · ' + esc(u.br || u.unit || u.hq) + '</span></td>';
@@ -720,7 +728,11 @@
       data.rows.forEach(function (r) { h += '<tr><td class="name">' + esc(r.user.name) + '<span class="cell-sub">' + esc(r.user.br || r.user.unit) + '</span></td><td class="num mono">' + r.count + '</td><td class="num mono">' + r.filled + '</td><td>' + pillOf(r.review) + '</td><td class="mono">' + (r.at ? esc(r.at.slice(5, 16).replace('T', ' ')) + ' <span class="cell-sub">v' + r.ver + (r.by ? ' · ' + esc(r.by) : '') + (r.note ? ' · ' + esc(r.note) : '') + '</span>' : '<span class="dash">—</span>') + '</td></tr>'; });
       h += '</tbody></table></div><p class="helper">피드백 파일 자체는 Drive 에만 저장되고 관리자만 엽니다. 여기에는 건수와 검토상태만 표시됩니다.</p></div>';
       // 관리직 대리 제출: 산하 사용인 피드백을 모아서 올림
-      var canUploadM = data.rows.some(function (r) { return r.count > 0; });
+      var ownAl = data.alloc;
+      var ownHtml = isAdmin() ? '' : '<div class="sec"><h2 class="sec-title">내 피드백 <span class="helper">본인</span></h2>' + (ownAl && ownAl.status === '배정'
+        ? '<p class="sec-desc">' + monthKo(month) + ' 배정분 ' + ownAl.count + '건 · ' + (data.history && data.history[0] ? '최근 제출 v' + data.history[0].ver + ' ' + pillOf(data.history[0].state) : '아직 제출 전') + ' — 아래 업로드에 <b>본인 파일을 함께</b> 올리면 본인 제출로 기록됩니다 (산하 대리 제출과 구분).</p><div class="btn-row"><button class="btn-ghost" type="button" id="f-resend"' + (data.resend_requested ? ' disabled' : '') + '>' + (data.resend_requested ? '재발송 요청됨' : '내 배정목록 메일 재발송 요청') + '</button></div>'
+        : '<p class="sec-desc">본인 배정 기록이 없습니다. 관리 역할만으로는 피드백 제출 대상이 아닙니다.</p>') + '</div><hr class="rule">';
+      var canUploadM = data.rows.some(function (r) { return r.count > 0; }) || !!(ownAl && ownAl.status === '배정');
       h += '<hr class="rule"><div class="sec"><h2 class="sec-title">피드백 모아서 제출 <span class="helper">(산하 사용인 대리)</span></h2>' +
         '<p class="sec-desc">사용인이 직접 내지 못한 피드백을 대신 올립니다. <b>사람별 파일을 하나씩</b> 올려도 되고, <b>한 파일에 사람별 시트</b>로 묶어도 되고, <b>한 시트에 전부 붙여넣은 파일</b>도 됩니다. 행마다 있는 사용인번호로 사람을 나눠 각각 제출로 기록합니다.</p>' +
         '<div class="note"><b>업로드 전에 자동으로 확인하는 것</b><ul>' +
@@ -731,8 +743,9 @@
         '<div class="chips" style="margin-top:8px">' + cfg.feedback_headers.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') + '</div></div>' +
         '<div class="upload-box"><button class="upload-btn" type="button" id="f-pick"' + (canUploadM ? '' : ' disabled') + '>📊 피드백 엑셀 선택<small>' + (canUploadM ? '검사 통과한 사람 분만 제출됩니다' : '이번 달 배정된 사용인이 없습니다') + '</small></button></div>' +
         '<div id="f-checks"></div><div class="btn-row" id="f-actions" hidden><button class="btn" type="button" id="f-submit">검사 통과 · 제출하기</button></div></div>';
-      el.innerHTML = (review ? feedbackReviewHtml(review, managers) : '') + h;
+      el.innerHTML = (review ? feedbackReviewHtml(review, managers) : '') + ownHtml + h;
       if (review) bindFeedbackReview(review);
+      var rsM = $('f-resend'); if (rsM) rsM.addEventListener('click', async function () { try { await call('apply.requestResend'); toast('재발송을 요청했습니다. 실무자에게 전달됩니다.', 'ok'); renderFeed(); } catch (e) { toast(e.message, 'stop'); } });
       if (windowNoteHtml('feedback')) el.insertAdjacentHTML('afterbegin', windowNoteHtml('feedback'));
       gateButtons(el, 'feedback', '#f-pick, #f-submit');
       $('f-pick').addEventListener('click', function () { $('fb-input').value = ''; $('fb-input').click(); });
@@ -842,11 +855,11 @@
     // 사람별 대조: 본인(사용인) 또는 범위 안 사용인(관리직), 이번 달 배정, 행 수 = 배정 건수
     var expect = {};
     if (isManager()) (S.feed && S.feed.rows || []).forEach(function (x) { expect[String(x.user.no)] = { name: x.user.name, count: x.count }; });
-    else if (S.feed && S.feed.alloc && S.feed.alloc.status === '배정') expect[String(S.me.no)] = { name: S.me.name, count: S.feed.alloc.count };
+    if (S.feed && S.feed.alloc && S.feed.alloc.status === '배정' && !isAdmin()) expect[String(S.me.no)] = { name: S.me.name, count: S.feed.alloc.count };   // 본인(관리직 포함)
     var people = [], okRows = [], filled = 0, empty = 0, nrows = 0;
     order.forEach(function (no) {
       var g = byNo[no], e = expect[no], item = { no: no, name: e ? e.name : '', rows: g.rows.length, filled: g.filled, empty: g.empty };
-      if (!e) { item.skip = isManager() ? '내 범위에 없거나 배정이 없는 사용인' : '본인 사용인번호가 아님'; }
+      if (!e) { item.skip = isManager() ? '내 범위의 하위 직책 계정이 아니거나 배정이 없음' : '본인 사용인번호가 아님'; }
       else if (e.count > 0 && g.rows.length !== e.count) { item.skip = '행 수 불일치 (배정 ' + e.count + '건 · 파일 ' + g.rows.length + '행)'; }
       else { okRows = okRows.concat(g.rows); filled += g.filled; empty += g.empty; nrows += g.rows.length; }
       people.push(item);
@@ -984,7 +997,7 @@
 
     /* 설정 요약 */
     h += '<div class="sec"><div class="result-top"><h2 class="sec-title">현재 배정월 <span class="month-chip">' + esc(A.month) + '</span></h2><div class="btn-row" style="flex:0 0 auto"><input id="c-month" class="mono" value="' + esc(A.month) + '" style="width:110px"><button class="btn-ghost btn-sm" type="button" id="c-month-save">배정월 변경</button></div></div>' +
-      '<p class="sec-desc">등록 사용인 ' + A.cfg.user_count + '명 · Drive 폴더 <a class="link" href="' + esc(A.cfg.folder_url) + '" target="_blank" rel="noopener">열기</a>' + (A.cfg.user_count ? '' : ' · <b style="color:var(--stop)">배정자 마스터를 먼저 업로드하세요 (아래 2번)</b>') + '</p></div><hr class="rule">';
+      '<p class="sec-desc">사이트 계정 ' + A.cfg.user_count + '명' + (A.cfg.user_breakdown ? ' (관리직 ' + A.cfg.user_breakdown.managers + ' · 신청으로 생긴 계정 ' + A.cfg.user_breakdown.pending + ' · 사용 중지 ' + A.cfg.user_breakdown.blocked + ')' : '') + ' · Drive 폴더 <a class="link" href="' + esc(A.cfg.folder_url) + '" target="_blank" rel="noopener">열기</a>' + (A.cfg.user_count ? '' : ' · <b style="color:var(--stop)">사이트 계정·권한 명단을 먼저 업로드하세요 (아래 2번)</b>') + '</p></div><hr class="rule">';
 
 
     /* 접수함 → 신청 탭 */
@@ -996,7 +1009,7 @@
     /* 파이프라인 */
     var PY = { 1: ['db_logic_v3_1_fixed.run_all_steps', true, 'DW 추출 xlsx (a·b 시트)', '1단계_DB필터링 (jis/va/del)'], 2: ['applicant_mapper.py', false, '인사정보 + 신청리스트', '관리리스트 + 배정자 마스터'], 3: ['region_supply.py', false, '1단계 jis 시트', '지역별_DB수량.xlsx'], 4: ['assignment_plan_builder.build_plan', true, '3번 + 관리리스트 + 기준월', '배정표.xlsx'], 5: ['db_assign_v3_1.auto_assignment_logic', true, 'DB 시트 + 배정표', '자동배정 결과 + 배정결과요약 + 효율요약'], 6: ['split_and_mask.py', false, '5번 DB_처리결과 + 배정자 마스터', '배정본_*.xlsx (사용인별 시트)'] };
     h += '<div class="sec"><h2 class="sec-title">' + monthKo(A.month) + ' 작업 파이프라인</h2><p class="sec-desc">파이썬은 실무자 PC 에서 실행합니다. 여기에는 단계별 완료 상태와 요약만 기록하고, 결과 중 허용된 열만 업로드합니다.</p>' +
-      '<div class="bulkbar"><button class="btn-ghost btn-sm" type="button" data-up="users">② 배정자 마스터 업로드</button><button class="btn-ghost btn-sm" type="button" data-up="allocations">⑤ 배정 결과 요약 업로드</button><button class="btn-ghost btn-sm" type="button" data-up="stats">⑤ 지역별 효율 요약 업로드</button><button class="btn-ghost btn-sm" type="button" id="u-export">applications 내보내기 (csv)</button></div><div class="pipe">';
+      '<div class="bulkbar"><button class="btn-ghost btn-sm" type="button" data-up="users">② 사이트 계정·권한 명단 업로드</button><button class="btn-ghost btn-sm" type="button" data-up="allocations">⑤ 배정 결과 요약 업로드</button><button class="btn-ghost btn-sm" type="button" data-up="stats">⑤ 지역별 효율 요약 업로드</button><button class="btn-ghost btn-sm" type="button" id="u-export">applications 내보내기 (csv)</button></div><div class="pipe">';
     A.steps.forEach(function (p) {
       var py = PY[p.step];
       h += '<div class="pipe-card' + (p.done ? ' done' : '') + '"><div class="ph"><div class="pn"><em>' + p.step + '</em>' + esc(p.name) + '</div>' + pillOf(p.done ? '완료' : '대기') + '</div>' +
@@ -1005,7 +1018,7 @@
         '<div class="btn-row"><input data-sum="' + p.step + '" placeholder="요약 (예: jis 1,284건)" value="' + esc(p.summary) + '" style="flex:1;min-width:100px"><button class="btn-ghost btn-sm" type="button" data-toggle="' + p.step + '" data-done="' + (p.done ? 1 : 0) + '">' + (p.done ? '완료 해제' : '완료 처리') + '</button></div></div>';
     });
     h += '</div><div class="boundary"><div class="bx local"><b>실무자 PC 에만 두는 것</b><ul><li>인사정보 원본 (주민번호 · 주소 · 계좌)</li><li>DW 추출본 · 필터링 결과 · 배정 결과(고객 계약정보)</li><li>배정본 xlsx (메일 발송용)</li></ul></div>' +
-      '<div class="bx site"><b>사이트에 올라가는 것</b><ul><li>배정자 마스터: 사용인번호 · 이름 · 본부 · 사업단 · 지점 · 역할 · 휴대폰번호(서버가 즉시 해시로 변환) · 위촉상태 · 보험사코드_* · 연락처(관리직만 원문 보관 · 접수함 표시용)</li><li>배정 결과 요약: 사용인번호 · 배정건수 · 상태 · 미배정사유</li><li>지역별 효율 요약: 지역 · 추출계약수 · 추출고객수 · 배정계약수 · 배정고객수</li></ul></div></div><div id="adm-checks"></div></div><hr class="rule">';
+      '<div class="bx site"><b>사이트에 올라가는 것</b><ul><li><b>사이트 계정·권한 명단</b>: 로그인 계정과 조회 범위(본부·사업단·지점·역할)만 등록합니다. 관리직이 들어 있어도 신청·배정 대상이 되지 않습니다. 실제 배정 대상 = 이번 달 신청(신규·계속) 기록 → PC 도구 관리리스트. 열: 사용인번호 · 이름 · 본부 · 사업단 · 지점 · 역할 · 휴대폰번호(서버가 즉시 해시로 변환) · 위촉상태 · 보험사코드_* · 연락처(관리직만 원문 보관 · 접수함 표시용)</li><li>배정 결과 요약: 사용인번호 · 배정건수 · 상태 · 미배정사유</li><li>지역별 효율 요약: 지역 · 추출계약수 · 추출고객수 · 배정계약수 · 배정고객수</li></ul></div></div><div id="adm-checks"></div></div><hr class="rule">';
 
     /* 메일 기록 */
     h += '<div class="sec"><h2 class="sec-title">배정목록 메일 발송 기록</h2><div class="fields"><div class="row3">' +
@@ -1211,13 +1224,14 @@
         var extra = header.filter(function (c) { return USERS_ALLOWED.indexOf(c) < 0 && c.indexOf('보험사코드') !== 0; });
         if (extra.length) return fail('허용되지 않은 열: ' + extra.join(', ') + ' (허용: ' + USERS_ALLOWED.join(' · ') + ' · 보험사코드_*)');
         var nN = rows.filter(function (r) { return String(r['사용여부'] || '').toUpperCase() === 'N'; }).length;
-        if (!window.confirm(f.name + ' · ' + rows.length + '명' + (nN ? ' (그중 사용여부 N ' + nN + '명)' : '') + '\n파일에 있는 사람은 정보를 고치고, 처음 보는 사람은 추가합니다. 파일에 없는 사람은 그대로 둡니다. 이번 달 신청의 소속(본부·사업단·지점)도 함께 연결합니다.')) { box.innerHTML = ''; toast('업로드하지 않았습니다.', 'stop'); return; }
+        if (/관리리스트|배정결과|배정표/.test(f.name) && !window.confirm('이 파일은 배정 대상 파일로 보입니다 (' + f.name + ').\n계정·권한 명단(사이트계정_권한명단_…)을 올려 주세요.\n그래도 올릴까요?')) { box.innerHTML = ''; toast('업로드하지 않았습니다.', 'stop'); return; }
+        if (!window.confirm('이 파일은 사이트 계정·권한 명단입니다 (배정 대상 명단이 아닙니다).\n' + f.name + ' · ' + rows.length + '명' + (nN ? ' (그중 사용여부 N ' + nN + '명)' : '') + '\n파일에 있는 사람은 정보를 고치고, 처음 보는 사람은 추가합니다. 파일에 없는 사람은 그대로 둡니다. 이번 달 신청의 소속(본부·사업단·지점)도 함께 연결합니다.')) { box.innerHTML = ''; toast('업로드하지 않았습니다.', 'stop'); return; }
         box.innerHTML = loadingHtml('업로드 중… (' + rows.length + '명)');
         var r1 = await call('admin.uploadUsers', { rows: rows, mode: 'merge' });
         var sy = r1.app_sync || {};
-        box.innerHTML = '<div class="checks"><div class="check pass"><span class="ic">✓</span><div><b>배정자 마스터 업로드 완료</b><small>' + r1.count + '명 · 바뀐 내용만 반영 · 신청 소속 연결: 확인 ' + (sy.matched || 0) + ' · 본부불일치 ' + (sy.mismatch_hq || 0) + ' · 이름불일치 ' + (sy.mismatch_name || 0) + ' · 파일에 없음 ' + (sy.not_in_file || 0) + (r1.blocked ? ' · 로그인 차단 ' + r1.blocked + '명' : '') + (r1.no_phone ? ' · 휴대폰 없음 ' + r1.no_phone + '명 (로그인 불가)' : '') + '</small></div></div>' +
+        box.innerHTML = '<div class="checks"><div class="check pass"><span class="ic">✓</span><div><b>사이트 계정·권한 명단 업로드 완료</b><small>계정 ' + r1.count + '명 (관리직 ' + (r1.managers || 0) + ' · 신청자 등 ' + (r1.others || 0) + ') · 신청·배정 대상 생성 0건 · 바뀐 내용만 반영 · 신청 소속 연결: 확인 ' + (sy.matched || 0) + ' · 본부불일치 ' + (sy.mismatch_hq || 0) + ' · 이름불일치 ' + (sy.mismatch_name || 0) + ' · 파일에 없음 ' + (sy.not_in_file || 0) + (r1.blocked ? ' · 로그인 차단 ' + r1.blocked + '명' : '') + (r1.no_phone ? ' · 휴대폰 없음 ' + r1.no_phone + '명 (로그인 불가)' : '') + '</small></div></div>' +
           ((r1.role_conflict || []).length ? '<div class="check fail"><span class="ic">!</span><div><b>역할 확인 필요 ' + r1.role_conflict.length + '명</b><small>신청 확정 대기자의 인사 역할이 현재 역할과 달라 역할은 바꾸지 않았습니다: ' + esc(r1.role_conflict.slice(0, 10).join(', ')) + '</small></div></div>' : '') + '</div>';
-        toast('배정자 마스터 ' + r1.count + '명을 올렸습니다.', 'ok');
+        toast('사이트 계정·권한 명단 ' + r1.count + '명을 올렸습니다. (신청·배정 대상은 만들지 않음)', 'ok');
       } else if (kind === 'allocations') {
         var month = (rows[0]['배정월'] || A.month || S.boot.month);
         box.innerHTML = loadingHtml('일괄 반영 중… (' + rows.length + '명)');
