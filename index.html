@@ -69,7 +69,7 @@ setTimeout(function () { var l = document.getElementById('l-loading'); if (l && 
                 <div class="field"><label for="p-name">이름 <span class="req">*</span></label><input id="p-name" placeholder="홍길동" autocomplete="off"></div>
               </div>
               <div class="row2">
-                <div class="field"><label for="p-hq">본부 <span class="req">*</span></label><div class="combo" id="hq-combo"><input id="p-hq" placeholder="기존 DB 사용 본부 검색 또는 선택" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hq-list"><button type="button" class="combo-btn" id="hq-btn" aria-label="본부 목록 열기">▼</button><ul class="combo-list" id="hq-list" hidden></ul></div><span class="helper" id="p-to"></span></div>
+                <div class="field"><label for="p-hq">본부 <span class="req">*</span></label><div class="combo" id="hq-combo"><input id="p-hq" placeholder="본부 검색·선택 (목록에 없으면 직접 입력: OO본부)" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hq-list"><button type="button" class="combo-btn" id="hq-btn" aria-label="본부 목록 열기">▼</button><ul class="combo-list" id="hq-list" hidden></ul></div><span class="helper" id="p-to"></span><span class="helper" id="p-hq-note" style="display:block;color:var(--warn)"></span></div>
                 <div class="field"><label for="p-br">지점 (선택 · 참고용)</label><input id="p-br" placeholder="예: 리치직할지점" autocomplete="off"></div>
               </div>
               <div class="field"><label for="p-phone">휴대폰번호 <span class="req">*</span></label><input id="p-phone" class="mono" inputmode="numeric" placeholder="010-0000-0000" autocomplete="off">
@@ -181,7 +181,7 @@ setTimeout(function () { var l = document.getElementById('l-loading'); if (l && 
 
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="diagShow('엑셀 라이브러리(cdnjs) 로드 실패')"></script>
 <script src="js/api.js?v=202612011416" onerror="diagShow('api.js 로드 실패')"></script>
-<script src="js/app.js?v=202612082300" onerror="diagShow('app.js 로드 실패')"></script>
+<script src="js/app.js?v=202612090900" onerror="diagShow('app.js 로드 실패')"></script>
 <script>diag("스크립트 로드 완료 (api.js " + (window.DB && DB.api ? "OK" : "없음") + ")");</script>
 </body>
 </html>

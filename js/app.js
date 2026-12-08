@@ -168,12 +168,21 @@
     box.innerHTML = html; box.hidden = !html; box.className = '';   // note 클래스는 안쪽 div 가 가짐
     if (!w.is_open) { var b = $('p-open'); b.disabled = true; b.innerHTML = '📝 신청서 제출하기 <small style="font-weight:normal;opacity:.85">· 접수 기간이 아닙니다</small>'; }
   }
+  /** 본부 직접 입력: 목록에 있거나 '본부'로 끝나는 이름(공백 제거 후 3~30자)이면 허용 */
+  function hqNorm(v) { return String(v || '').replace(/\s+/g, ''); }
+  function hqInList(v) { return (P.hqs || []).indexOf(String(v || '').trim()) >= 0; }
+  function hqEntryOk(v) { var t = hqNorm(v); return hqInList(v) || (t.length >= 3 && t.length <= 30 && /본부$/.test(t)); }
+  function hqEntryNote(v) {
+    var t = String(v || '').trim(); if (!t || hqInList(t)) return '';
+    return hqEntryOk(t) ? '목록에 없는 본부입니다. 새로 DB를 사용하는 본부면 정확한 본부명으로 입력해 주세요.' : '본부명을 정확히 입력해 주세요 (예: OO본부). 사업단·지점 이름은 사용할 수 없습니다.';
+  }
   function publicReady() {
     var w = windowOf('apply');
-    var hqAllowed = (P.hqs || []).indexOf($('p-hq').value.trim()) >= 0;
+    var hqAllowed = hqEntryOk($('p-hq').value);
+    var hqNote = $('p-hq-note'); if (hqNote) hqNote.textContent = hqEntryNote($('p-hq').value);
     var ok = ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].every(function (id) { return $(id).value.trim() !== ''; }) && hqAllowed && /^\d{6}$/.test($('p-no').value.trim()) && !!P.file && w.is_open;
     $('p-submit').disabled = !ok;
-    var hint = $('p-ready-hint'); if (hint) hint.textContent = !w.is_open ? '신청서 접수 기간이 아닙니다 (' + windowLabel(w) + ').' : !(P.hqs || []).length ? '신청 가능한 본부가 아직 등록되지 않았습니다. 담당자에게 문의해 주세요.' : $('p-no').value.trim() && !/^\d{6}$/.test($('p-no').value.trim()) ? 'GP 사용인번호는 숫자 6자리로 입력해 주세요.' : !hqAllowed && $('p-hq').value.trim() ? '목록에 등록된 기존 DB 사용 본부를 선택해 주세요.' : ok ? '제출할 준비가 되었습니다.' : '필수 항목과 신청서 파일을 모두 채우면 버튼이 초록색으로 바뀝니다.';
+    var hint = $('p-ready-hint'); if (hint) hint.textContent = !w.is_open ? '신청서 접수 기간이 아닙니다 (' + windowLabel(w) + ').' : $('p-no').value.trim() && !/^\d{6}$/.test($('p-no').value.trim()) ? 'GP 사용인번호는 숫자 6자리로 입력해 주세요.' : !hqAllowed && $('p-hq').value.trim() ? '본부명을 정확히 입력해 주세요 (예: OO본부).' : ok ? '제출할 준비가 되었습니다.' : '필수 항목과 신청서 파일을 모두 채우면 버튼이 초록색으로 바뀝니다.';
     return ok;
   }
   ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].forEach(function (id) { $(id).addEventListener('input', publicReady); $(id).addEventListener('change', publicReady); });
@@ -184,7 +193,7 @@
     function render(all) {
       var arr = all ? (P.hqs || []) : items(); idx = -1;
       list.innerHTML = arr.length ? arr.map(function (h) { return '<li data-v="' + esc(h) + '">' + esc(h) + '</li>'; }).join('')
-        : '<li class="empty">' + (P.hqs && P.hqs.length ? '신청 대상 본부가 아닙니다. 목록에 등록된 본부를 선택해 주세요.' : '신청 가능한 본부가 아직 등록되지 않았습니다. 담당자에게 문의해 주세요.') + '</li>';
+        : '<li class="empty">' + (P.hqs && P.hqs.length ? '목록에 없는 본부입니다. 새 본부면 「OO본부」 형식으로 직접 입력할 수 있습니다.' : '등록된 본부 목록이 없습니다. 「OO본부」 형식으로 직접 입력해 주세요.') + '</li>';
       list.hidden = false; inp.setAttribute('aria-expanded', 'true');
     }
     function close() { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); idx = -1; }
@@ -215,7 +224,7 @@
   async function refreshPublicTo() {
     var hq = $('p-hq').value.trim(), el = $('p-to');
     P.to = null; el.innerHTML = '';
-    if ((P.hqs || []).indexOf(hq) < 0) return;
+    if (!hqEntryOk(hq)) return;
     try { var t = await DB.api('public.hqTo', { hq: hq }); if ($('p-hq').value.trim() !== hq) return; P.to = t; el.innerHTML = toText(t); }
     catch (e) { el.textContent = ''; }
   }
@@ -256,7 +265,9 @@
     var no = $('p-no').value.trim(), name = $('p-name').value.trim(), hq = $('p-hq').value.trim(), br = $('p-br').value.trim(), phone = $('p-phone').value.trim();
     if (!no || !name || !hq || !phone) { err.textContent = '사용인번호, 이름, 본부, 휴대폰번호를 모두 입력해 주세요.'; err.hidden = false; return; }
     if (!NO_RE.test(no)) { err.textContent = NO_MSG; err.hidden = false; return; }
-    if ((P.hqs || []).indexOf(hq) < 0) { err.textContent = '신청 대상 본부가 아닙니다. 목록에 등록된 기존 DB 사용 본부를 선택해 주세요.'; err.hidden = false; return; }
+    if (!hqEntryOk(hq)) { err.textContent = '본부명을 정확히 입력해 주세요 (예: OO본부). 사업단·지점 이름은 사용할 수 없습니다.'; err.hidden = false; return; }
+    hq = hqInList(hq) ? hq.trim() : hqNorm(hq);
+    if (!hqInList(hq) && !window.confirm('「' + hq + '」 은(는) 목록에 없는 본부입니다.\n새로 DB를 사용하는 본부가 맞으면 계속하세요. 관리자가 확인한 뒤 처리합니다.\n계속 제출할까요?')) return;
     var regions = [$('p-r1').value, $('p-r2').value, $('p-r3').value].map(function (v) { return (v || '').trim(); }).filter(Boolean);
     if (!regions.length) { err.textContent = '희망지역 1순위를 선택해 주세요.'; err.hidden = false; return; }
     var dup = regions.filter(function (r, i) { return regions.indexOf(r) !== i; });
@@ -275,7 +286,7 @@
       P.file = null; $('p-filechip').innerHTML = '';
       var done = $('p-done'); done.hidden = false;
       done.innerHTML = '<div class="result-top"><div class="result-who">' + esc(r.name) + ' 님 신청 ' + (r.resubmitted ? '재접수 (보완 반영)' : '접수') + ' <span>· ' + esc(monthKo(r.month)) + '</span></div>' + pillOf('접수') + '</div>' +
-        '<div class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(r.id) + '</dd></div>' + (r.org_mismatch ? '<div class="kv-row"><dt>확인</dt><dd style="color:var(--warn)">선택한 본부가 등록 소속과 달라 관리자가 확인 후 처리합니다.</dd></div>' : '') + (r.reason ? '<div class="kv-row"><dt>안내</dt><dd style="color:var(--stop)">' + esc(r.reason) + ' — 본부 TO 가 차 있어 자리가 나면 순서대로 배정됩니다.</dd></div>' : '') + '<div class="kv-row"><dt>다음</dt><dd>RP영업지원팀이 신청서를 확인하고 배정을 확정합니다. 확정되면 위 사용인번호 · 이름 · 휴대폰번호로 로그인해 배정 결과를 볼 수 있습니다.</dd></div></div>';
+        '<div class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(r.id) + '</dd></div>' + (r.new_hq ? '<div class="kv-row"><dt>확인</dt><dd style="color:var(--warn)">목록에 없는 본부로 접수되어 관리자가 확인 후 처리합니다.</dd></div>' : '') + (r.org_mismatch ? '<div class="kv-row"><dt>확인</dt><dd style="color:var(--warn)">선택한 본부가 등록 소속과 달라 관리자가 확인 후 처리합니다.</dd></div>' : '') + (r.reason ? '<div class="kv-row"><dt>안내</dt><dd style="color:var(--stop)">' + esc(r.reason) + ' — 본부 TO 가 차 있어 자리가 나면 순서대로 배정됩니다.</dd></div>' : '') + '<div class="kv-row"><dt>다음</dt><dd>RP영업지원팀이 신청서를 확인하고 배정을 확정합니다. 확정되면 위 사용인번호 · 이름 · 휴대폰번호로 로그인해 배정 결과를 볼 수 있습니다.</dd></div></div>';
       done.scrollIntoView({ behavior: 'smooth', block: 'center' });
       toast((r.resubmitted ? '신청서를 다시 접수했습니다. 접수번호 ' : '접수되었습니다. 접수번호 ') + r.id, 'ok');
       ['p-no', 'p-name', 'p-hq', 'p-br', 'p-phone'].forEach(function (id) { $(id).value = ''; });
