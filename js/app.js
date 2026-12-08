@@ -687,14 +687,14 @@
   function feedbackReviewHtml(review, managers) {
     var h = '';
     /* 피드백 검토함 */
-    var waiting = review.rows.filter(function (f) { return f.review === '검토중'; }).length;
+    var waiting = review.rows.filter(function (f) { return f.review === '검토중' && !f.image; }).length, waitingImg = review.rows.filter(function (f) { return f.review === '검토중' && f.image; }).length;
     h += '<div class="sec"><h2 class="sec-title">피드백 검토함 <span class="helper">' + monthKo(review.month) + '</span></h2><p class="sec-desc">업로드 때 양식 검사는 끝난 파일입니다. 내용을 열어 확인한 뒤 <b>확인완료</b>를 눌러야 사용자 화면이 「제출완료」로 바뀝니다.</p>' +
-      '<div class="bulkbar"><span>검토 대기 <span class="cnt">' + waiting + '</span>건</span><button class="btn btn-sm" type="button" id="fb-all-ok"' + (waiting ? '' : ' disabled') + '>검토중 전건 확인완료</button></div>' +
+      '<div class="bulkbar"><span>검토 대기 <span class="cnt">' + waiting + '</span>건' + (waitingImg ? ' · 이미지 <span class="cnt">' + waitingImg + '</span>건은 직접 열어 보고 개별 확인' : '') + '</span><button class="btn btn-sm" type="button" id="fb-all-ok"' + (waiting ? '' : ' disabled') + '>검토중 전건 확인완료' + (waitingImg ? ' (이미지 제외)' : '') + '</button></div>' +
       '<div class="table-wrap"><table><thead><tr><th>사용인</th><th style="text-align:right">배정</th><th style="text-align:right">기재</th><th>최근 제출</th><th>파일</th><th>상태</th><th>처리</th></tr></thead><tbody>';
     if (!review.rows.length) h += '<tr><td colspan="7" class="dash">제출된 피드백이 없습니다.</td></tr>';
     review.rows.forEach(function (f, i) {
-      h += '<tr><td class="name">' + esc(f.name) + '<span class="cell-sub">' + esc([f.hq, f.br].filter(Boolean).join(' · ')) + '</span>' + (function () { var m = ((managers || {})[f.hq] || []).filter(function (x) { return x.role === '본부장'; })[0]; return m ? '<span class="cell-sub">본부장 ' + esc(m.name) + (m.contact ? ' · ' + esc(m.contact) : '') + '</span>' : ''; })() + '</td><td class="num mono">' + f.count + '</td><td class="num mono">' + f.filled + '</td><td class="mono">' + esc(f.at.slice(5, 16).replace('T', ' ')) + '<span class="cell-sub">v' + f.ver + (f.by ? ' · ' + esc(f.by) : '') + '</span></td>' +
-        '<td><a class="link thumb-hover" data-thumb="' + esc((String(f.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(f.file_url) + '" target="_blank" rel="noopener">열기</a></td><td>' + pillOf(f.review) + (f.note ? '<span class="cell-sub">' + esc(f.note) + '</span>' : '') + '</td>' +
+      h += '<tr><td class="name">' + esc(f.name) + '<span class="cell-sub">' + esc([f.hq, f.br].filter(Boolean).join(' · ')) + '</span>' + (function () { var m = ((managers || {})[f.hq] || []).filter(function (x) { return x.role === '본부장'; })[0]; return m ? '<span class="cell-sub">본부장 ' + esc(m.name) + (m.contact ? ' · ' + esc(m.contact) : '') + '</span>' : ''; })() + '</td><td class="num mono">' + f.count + '</td><td class="num mono">' + (f.image ? '<span class="chip">이미지</span>' : f.filled) + '</td><td class="mono">' + esc(f.at.slice(5, 16).replace('T', ' ')) + '<span class="cell-sub">v' + f.ver + (f.by ? ' · ' + esc(f.by) : '') + '</span></td>' +
+        '<td>' + (f.image ? (f.image_urls || []).map(function (u, k) { return '<a class="link" href="' + esc(u) + '" target="_blank" rel="noopener">이미지 ' + (k + 1) + '</a>'; }).join(' · ') + '<span class="cell-sub">관리자가 직접 확인</span>' : '<a class="link thumb-hover" data-thumb="' + esc((String(f.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(f.file_url) + '" target="_blank" rel="noopener">열기</a>') + '</td><td>' + pillOf(f.review) + (f.note ? '<span class="cell-sub">' + esc(f.note) + '</span>' : '') + '</td>' +
         '<td>' + (f.review === '제출완료' ? '<span class="helper">확인 ' + esc(f.confirmed_at.slice(5, 16).replace('T', ' ')) + ' ' + esc(f.confirmed_by) + '</span>' :
           '<div class="btn-row" style="flex-wrap:nowrap"><button class="btn btn-sm" type="button" data-fbok="' + i + '"' + (f.review === '부분제출' ? ' disabled title="부분 제출은 확인 대상이 아닙니다"' : '') + '>확인완료</button><input data-fbnote="' + i + '" placeholder="보완 사유" style="min-width:120px"><button class="btn-ghost btn-sm danger" type="button" data-fbfix="' + i + '">보완요청</button></div>') + '</td></tr>';
     });
@@ -715,7 +715,7 @@
     /* 피드백 */
     el.querySelectorAll('[data-fbok]').forEach(function (b) { b.addEventListener('click', function () { var f = review.rows[+b.dataset.fbok]; run(async function () { await call('admin.reviewFeedback', { ids: [f.id], review: 'ok' }); }, f.name + '님 피드백을 확인완료 처리했습니다.'); }); });
     el.querySelectorAll('[data-fbfix]').forEach(function (b) { b.addEventListener('click', function () { var f = review.rows[+b.dataset.fbfix], note = el.querySelector('input[data-fbnote="' + b.dataset.fbfix + '"]').value.trim(); if (!note) { toast('보완 사유를 입력해 주세요.', 'stop'); return; } run(async function () { await call('admin.reviewFeedback', { ids: [f.id], review: 'fix', note: note }); }, '보완요청을 보냈습니다.'); }); });
-    $('fb-all-ok').addEventListener('click', function () { var ids = review.rows.filter(function (f) { return f.review === '검토중'; }).map(function (f) { return f.id; }); run(async function () { await call('admin.reviewFeedback', { ids: ids, review: 'ok' }); }, ids.length + '건을 확인완료 처리했습니다.'); });
+    $('fb-all-ok').addEventListener('click', function () { var ids = review.rows.filter(function (f) { return f.review === '검토중' && !f.image; }).map(function (f) { return f.id; }); if (!ids.length) return; run(async function () { await call('admin.reviewFeedback', { ids: ids, review: 'ok' }); }, ids.length + '건을 확인완료 처리했습니다. (이미지 건은 제외)'); });
 
   }
 
@@ -741,12 +741,12 @@
       h += '</tbody></table></div></div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출 현황</h2>' +
         '<div class="table-wrap"><table><thead><tr><th>대상자</th><th style="text-align:right">배정</th><th style="text-align:right">기재</th><th>검토상태</th><th>최근 제출</th></tr></thead><tbody>';
       if (!data.rows.length) h += '<tr><td colspan="5" class="dash">이번 달 배정된 사용인이 없습니다.</td></tr>';
-      data.rows.forEach(function (r) { h += '<tr><td class="name">' + esc(r.user.name) + '<span class="cell-sub">' + esc(r.user.br || r.user.unit) + '</span></td><td class="num mono">' + r.count + '</td><td class="num mono">' + r.filled + '</td><td>' + pillOf(r.review) + '</td><td class="mono">' + (r.at ? esc(r.at.slice(5, 16).replace('T', ' ')) + ' <span class="cell-sub">v' + r.ver + (r.by ? ' · ' + esc(r.by) : '') + (r.note ? ' · ' + esc(r.note) : '') + '</span>' : '<span class="dash">—</span>') + '</td></tr>'; });
+      data.rows.forEach(function (r) { h += '<tr><td class="name">' + esc(r.user.name) + '<span class="cell-sub">' + esc(r.user.br || r.user.unit) + '</span></td><td class="num mono">' + r.count + '</td><td class="num mono">' + (r.image ? '이미지' : r.filled) + '</td><td>' + pillOf(r.review) + (r.image ? '<span class="cell-sub">이미지 제출 · 관리자 확인</span>' : '') + '</td><td class="mono">' + (r.at ? esc(r.at.slice(5, 16).replace('T', ' ')) + ' <span class="cell-sub">v' + r.ver + (r.by ? ' · ' + esc(r.by) : '') + (r.note ? ' · ' + esc(r.note) : '') + '</span>' : '<span class="dash">—</span>') + '</td></tr>'; });
       h += '</tbody></table></div><p class="helper">피드백 파일 자체는 Drive 에만 저장되고 관리자만 엽니다. 여기에는 건수와 검토상태만 표시됩니다.</p></div>';
       // 관리직 대리 제출: 산하 사용인 피드백을 모아서 올림
       var ownAl = data.alloc;
       var ownHtml = isAdmin() ? '' : '<div class="sec"><h2 class="sec-title">내 피드백 <span class="helper">본인</span></h2>' + (ownAl && ownAl.status === '배정'
-        ? '<p class="sec-desc">' + monthKo(month) + ' 배정분 ' + ownAl.count + '건 · ' + (data.history && data.history[0] ? '최근 제출 v' + data.history[0].ver + ' ' + pillOf(data.history[0].state) : '아직 제출 전') + ' — 아래 업로드에 <b>본인 파일을 함께</b> 올리면 본인 제출로 기록됩니다 (산하 대리 제출과 구분).</p><div class="btn-row"><button class="btn-ghost" type="button" id="f-resend"' + (data.resend_requested ? ' disabled' : '') + '>' + (data.resend_requested ? '재발송 요청됨' : '내 배정목록 메일 재발송 요청') + '</button></div>'
+        ? '<p class="sec-desc">' + monthKo(month) + ' 배정분 ' + ownAl.count + '건 · ' + (data.history && data.history[0] ? '최근 제출 v' + data.history[0].ver + ' ' + pillOf(data.history[0].state) : '아직 제출 전') + ' — 아래 업로드에 <b>본인 파일을 함께</b> 올리면 본인 제출로 기록됩니다 (산하 대리 제출과 구분).</p><div class="btn-row"><button class="btn-ghost" type="button" id="f-resend"' + (data.resend_requested ? ' disabled' : '') + '>' + (data.resend_requested ? '재발송 요청됨' : '내 배정목록 메일 재발송 요청') + '</button></div>' + imageSubmitHtml(true)
         : '<p class="sec-desc">본인 배정 기록이 없습니다. 관리 역할만으로는 피드백 제출 대상이 아닙니다.</p>') + '</div><hr class="rule">';
       var canUploadM = data.rows.some(function (r) { return r.count > 0; }) || !!(ownAl && ownAl.status === '배정');
       h += '<hr class="rule"><div class="sec"><h2 class="sec-title">피드백 모아서 제출 <span class="helper">(산하 사용인 대리)</span></h2>' +
@@ -763,7 +763,8 @@
       if (review) bindFeedbackReview(review);
       var rsM = $('f-resend'); if (rsM) rsM.addEventListener('click', async function () { try { await call('apply.requestResend'); toast('재발송을 요청했습니다. 실무자에게 전달됩니다.', 'ok'); renderFeed(); } catch (e) { toast(e.message, 'stop'); } });
       if (windowNoteHtml('feedback')) el.insertAdjacentHTML('afterbegin', windowNoteHtml('feedback'));
-      gateButtons(el, 'feedback', '#f-pick, #f-submit');
+      gateButtons(el, 'feedback', '#f-pick, #f-submit, #f-img-pick');
+      bindImageSubmit();
       $('f-pick').addEventListener('click', function () { $('fb-input').value = ''; $('fb-input').click(); });
       $('f-submit').addEventListener('click', submitFeedback);
       return;
@@ -783,11 +784,13 @@
     }
     h2 += cautionHtml('배정파일 유의사항', S.boot.notices.file);
     // 사이트 다운로드(본인 확인된 엑셀 직접 내려받기)는 추후 개발. 개발 전에는 사용자에게 어떤 안내도 노출하지 않는다 (config.site_download=Y 가 되어도 기능 구현 후 연결).
-    h2 += '</div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출</h2><p class="sec-desc">메일로 받은 배정 엑셀에 <b>컨택일자 · 컨택결과 · 상세내용</b>을 기재한 뒤 <b>그 파일 그대로</b> 올립니다. 사진은 받지 않습니다.</p>';
+    h2 += '</div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출</h2><p class="sec-desc">메일로 받은 배정 엑셀에 <b>컨택일자 · 컨택결과 · 상세내용</b>을 기재한 뒤 <b>그 파일 그대로</b> 올립니다. 엑셀로 올리면 자동 검사 후 바로 접수됩니다. 사진(이미지)으로도 낼 수 있지만 관리자가 직접 확인한 뒤에 반영됩니다.</p>';
     if (last) {
       var total = al ? al.count : last.rows, pct = total ? Math.round(last.filled / total * 100) : 0;
-      h2 += '<div><div class="meter-head"><b>기재 진행률</b><span class="val"><strong>' + last.filled + '건</strong> / 배정 ' + total + '건 · ' + pillOf(last.state) + '</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div>';
+      if (last.image) h2 += '<div class="meter-head"><b>제출 방식</b><span class="val"><strong>이미지 ' + last.imgs + '장</strong> · 배정 ' + total + '건 · ' + pillOf(last.state) + (last.state === '검토중' ? '<span class="cell-sub">이미지(관리자 확인 대기)</span>' : '') + '</span></div>';
+      else h2 += '<div><div class="meter-head"><b>기재 진행률</b><span class="val"><strong>' + last.filled + '건</strong> / 배정 ' + total + '건 · ' + pillOf(last.state) + '</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div>';
       if (last.state === '보완필요') h2 += '<div class="reason"><b>보완 요청</b><br>' + esc(last.note) + '<br><span class="helper">수정한 파일을 다시 올리면 검토가 다시 시작됩니다.</span></div>';
+      else if (last.state === '검토중' && last.image) h2 += '<div class="note info"><b>관리자 검토 중 · 이미지(관리자 확인 대기)</b>이미지로 제출되어 자동 검사를 하지 않았습니다. 관리자가 직접 확인하면 「제출완료」로 바뀝니다. (시간이 걸릴 수 있습니다)</div>';
       else if (last.state === '검토중') h2 += '<div class="note info"><b>관리자 검토 중</b>양식 검사를 통과해 접수되었습니다. 관리자가 내용을 확인하면 「제출완료」로 바뀝니다.</div>';
       else if (last.state === '부분제출') h2 += '<div class="note alert"><b>부분 제출</b>미기재 행이 남아 있습니다. 나머지를 기재해 다시 올려야 관리자 검토 대상이 됩니다.</div>';
       else if (last.state === '제출완료') h2 += '<div class="note"><b>제출완료</b>관리자 확인이 끝났습니다. 수정이 필요하면 다시 올릴 수 있습니다.</div>';
@@ -800,17 +803,18 @@
       '<li>컨택결과: ' + esc(cfg.feedback_results.join(' / ')) + ' · 컨택일자: 2026-11-05 형식</li></ul>' +
       '<div class="chips" style="margin-top:8px">' + cfg.feedback_headers.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') + '</div></div>' +
       '<div class="upload-box"><button class="upload-btn" type="button" id="f-pick"' + (canUpload ? '' : ' disabled') + '>📊 피드백 엑셀 선택<small>' + (canUpload ? '검사 통과 후에만 제출됩니다' : '이번 달 배정이 없어 제출할 수 없습니다') + '</small></button></div>' +
-      '<div id="f-checks"></div><div class="btn-row" id="f-actions" hidden><button class="btn" type="button" id="f-submit">검사 통과 · 제출하기</button></div></div>';
+      '<div id="f-checks"></div><div class="btn-row" id="f-actions" hidden><button class="btn" type="button" id="f-submit">검사 통과 · 제출하기</button></div>' + imageSubmitHtml(canUpload) + '</div>';
     h2 += '<hr class="rule"><div class="sec"><h2 class="sec-title">제출 이력</h2>';
     if (hist.length) {
       h2 += '<div class="table-wrap"><table><thead><tr><th>제출일시</th><th>버전</th><th style="text-align:right">행</th><th style="text-align:right">기재</th><th>상태</th></tr></thead><tbody>';
-      hist.forEach(function (x) { h2 += '<tr><td class="mono">' + esc(x.at.replace('T', ' ').slice(0, 16)) + '</td><td class="mono">v' + x.ver + '</td><td class="num mono">' + x.rows + '</td><td class="num mono">' + x.filled + '</td><td>' + pillOf(x.state) + (x.note ? '<span class="cell-sub">' + esc(x.note) + '</span>' : '') + '</td></tr>'; });
+      hist.forEach(function (x) { h2 += '<tr><td class="mono">' + esc(x.at.replace('T', ' ').slice(0, 16)) + '</td><td class="mono">v' + x.ver + '</td><td class="num mono">' + x.rows + '</td><td class="num mono">' + (x.image ? '이미지 ' + x.imgs + '장' : x.filled) + '</td><td>' + pillOf(x.state) + (x.image && x.state === '검토중' ? '<span class="cell-sub">이미지(관리자 확인 대기)</span>' : '') + (x.note ? '<span class="cell-sub">' + esc(x.note) + '</span>' : '') + '</td></tr>'; });
       h2 += '</tbody></table></div>';
     } else h2 += '<p class="sec-desc">아직 제출한 파일이 없습니다.</p>';
     h2 += '<p class="helper">같은 배정월에 다시 올리면 버전이 올라가고, 마지막 파일이 유효합니다.</p></div>';
     el.innerHTML = h2;
     if (windowNoteHtml('feedback')) el.insertAdjacentHTML('afterbegin', windowNoteHtml('feedback'));
-    gateButtons(el, 'feedback', '#f-pick, #f-submit');
+    gateButtons(el, 'feedback', '#f-pick, #f-submit, #f-img-pick');
+    bindImageSubmit();
 
     var rs = $('f-resend'); if (rs) rs.addEventListener('click', async function () { try { await call('apply.requestResend'); toast('재발송을 요청했습니다. 실무자에게 전달됩니다.', 'ok'); renderFeed(); } catch (e) { toast(e.message, 'stop'); } });
     $('f-pick').addEventListener('click', function () { $('fb-input').value = ''; $('fb-input').click(); });
@@ -933,6 +937,57 @@
       showChecks(v, f.name);
       if (v.formula) window.alert('수식이 들어 있어 제출할 수 없습니다.\n\n위치: ' + v.formula + '\n\n수식을 지우고 값을 직접 입력해 저장한 뒤 다시 올려 주세요.');
     } catch (err) { showChecks({ ok: false, checks: [{ label: '파일 읽기', state: 'fail', msg: '엑셀 파일을 열 수 없습니다. 손상되었거나 암호가 걸려 있습니다.' }] }, f.name); }
+  });
+
+  /* ── 이미지 제출 (관리자 수동 검토) ── */
+  var IMG_CONFIRM = "이미지로 제출하면 자동 검사를 할 수 없어, 관리자가 내용을 직접 확인한 뒤에 피드백 제출이 반영됩니다. (확인 전까지 '검토중', 시간이 걸릴 수 있습니다)\n\n엑셀 파일(배정본)로 제출하면 자동 검사 후 바로 접수됩니다.\n\n이미지로 제출할까요?";
+  var IMG_MAX_COUNT = 5, IMG_MAX_EDGE = 2000, IMG_QUALITY = 0.85, IMG_MAX_SRC = 30 * 1048576;
+  function imageSubmitHtml(enabled) {
+    return '<div class="btn-row" style="margin-top:10px"><button class="btn-ghost" type="button" id="f-img-pick"' + (enabled ? '' : ' disabled') + '>🖼 사진(이미지)으로 제출</button></div>' +
+      '<p class="helper">엑셀을 권장합니다. 이미지는 JPG·PNG·WEBP, 한 번에 1~5장 · 관리자가 직접 확인한 뒤 반영됩니다.</p>';
+  }
+  function bindImageSubmit() {
+    var b = $('f-img-pick'); if (!b) return;
+    b.addEventListener('click', function () {
+      if (!window.confirm(IMG_CONFIRM)) return;
+      $('fb-img-input').value = ''; $('fb-img-input').click();
+    });
+  }
+  /** 브라우저에서 긴 변 2000px 이하 · JPEG 0.85 로 줄인다 (PNG 투명 영역은 흰 배경). HEIC 등 브라우저가 못 여는 형식은 오류. */
+  function shrinkImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, IMG_MAX_EDGE / Math.max(w, h));
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (blob) { if (!blob) reject(new Error('이미지를 변환할 수 없습니다. (' + file.name + ')')); else resolve(blob); }, 'image/jpeg', IMG_QUALITY);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('이 이미지를 열 수 없습니다. (' + file.name + ') HEIC 등은 JPG 로 저장하거나 화면 캡처 후 다시 올려 주세요.')); };
+      img.src = url;
+    });
+  }
+  $('fb-img-input').addEventListener('change', async function (e) {
+    var list = Array.prototype.slice.call(e.target.files || []);
+    if (!list.length) return;
+    var btn = $('f-img-pick');
+    try {
+      if (list.length > IMG_MAX_COUNT) throw new Error('이미지는 한 번에 최대 ' + IMG_MAX_COUNT + '장까지 올릴 수 있습니다.');
+      list.forEach(function (f) {
+        if (!/\.(jpe?g|png|webp)$/i.test(f.name)) throw new Error('JPG·PNG·WEBP 이미지만 올릴 수 있습니다. (' + f.name + ') HEIC 는 JPG 로 저장한 뒤 올려 주세요.');
+        if (f.size > IMG_MAX_SRC) throw new Error('이미지가 너무 큽니다. (' + f.name + ')');
+      });
+      if (btn) { btn.disabled = true; btn.textContent = '이미지 준비·업로드 중…'; }
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        var blob = await shrinkImage(list[i]);
+        out.push({ name: list[i].name.replace(/\.[^.]+$/, '') + '.jpg', type: 'image/jpeg', base64: await DB.fileToBase64(blob) });
+      }
+      await call('feedback.submitImages', { files: out });
+      toast('이미지로 제출했습니다. 관리자 확인 후 반영됩니다.', 'ok');
+      renderFeed();
+    } catch (err) { toast(err.message, 'stop'); if (btn) { btn.disabled = false; btn.textContent = '🖼 사진(이미지)으로 제출'; } }
   });
   async function submitFeedback() {
     var v = S.fbValidation; if (!v || !v.file) return;
