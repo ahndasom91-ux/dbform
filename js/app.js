@@ -114,10 +114,14 @@
       $('l-retry').addEventListener('click', function () { be.hidden = true; $('l-loading').hidden = false; init(); });
     }
   }
+  /* GP 사용인번호: 숫자 6자리만 (입력 중 숫자 외 문자 제거 · 6자리로 자름) */
+  var NO_RE = /^\d{6}$/, NO_MSG = 'GP 사용인번호는 숫자 6자리로 입력해 주세요.';
+  ['l-no', 'p-no'].forEach(function (id) { var el = $(id); if (!el) return; el.addEventListener('input', function () { var v = el.value.replace(/\D/g, '').slice(0, 6); if (v !== el.value) el.value = v; }); });
   $('l-go').addEventListener('click', async function () {
     var err = $('l-err'); err.hidden = true;
     var no = $('l-no').value.trim(), name = $('l-name').value.trim(), phone = $('l-phone').value.trim();
     if (!no || !name || !phone) { err.textContent = '사용인번호, 이름, 휴대폰번호를 모두 입력해 주세요.'; err.hidden = false; return; }
+    if (!NO_RE.test(no)) { err.textContent = NO_MSG; err.hidden = false; return; }
     $('l-go').disabled = true;
     try {
       var r = await DB.api('auth.login', { no: no, name: name, phone: phone });
@@ -167,9 +171,9 @@
   function publicReady() {
     var w = windowOf('apply');
     var hqAllowed = (P.hqs || []).indexOf($('p-hq').value.trim()) >= 0;
-    var ok = ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].every(function (id) { return $(id).value.trim() !== ''; }) && hqAllowed && !!P.file && w.is_open;
+    var ok = ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].every(function (id) { return $(id).value.trim() !== ''; }) && hqAllowed && /^\d{6}$/.test($('p-no').value.trim()) && !!P.file && w.is_open;
     $('p-submit').disabled = !ok;
-    var hint = $('p-ready-hint'); if (hint) hint.textContent = !w.is_open ? '신청서 접수 기간이 아닙니다 (' + windowLabel(w) + ').' : !(P.hqs || []).length ? '신청 가능한 본부가 아직 등록되지 않았습니다. 담당자에게 문의해 주세요.' : !hqAllowed && $('p-hq').value.trim() ? '목록에 등록된 기존 DB 사용 본부를 선택해 주세요.' : ok ? '제출할 준비가 되었습니다.' : '필수 항목과 신청서 파일을 모두 채우면 버튼이 초록색으로 바뀝니다.';
+    var hint = $('p-ready-hint'); if (hint) hint.textContent = !w.is_open ? '신청서 접수 기간이 아닙니다 (' + windowLabel(w) + ').' : !(P.hqs || []).length ? '신청 가능한 본부가 아직 등록되지 않았습니다. 담당자에게 문의해 주세요.' : $('p-no').value.trim() && !/^\d{6}$/.test($('p-no').value.trim()) ? 'GP 사용인번호는 숫자 6자리로 입력해 주세요.' : !hqAllowed && $('p-hq').value.trim() ? '목록에 등록된 기존 DB 사용 본부를 선택해 주세요.' : ok ? '제출할 준비가 되었습니다.' : '필수 항목과 신청서 파일을 모두 채우면 버튼이 초록색으로 바뀝니다.';
     return ok;
   }
   ['p-no', 'p-name', 'p-hq', 'p-phone', 'p-r1'].forEach(function (id) { $(id).addEventListener('input', publicReady); $(id).addEventListener('change', publicReady); });
@@ -251,6 +255,7 @@
     var err = $('p-err'); err.hidden = true;
     var no = $('p-no').value.trim(), name = $('p-name').value.trim(), hq = $('p-hq').value.trim(), br = $('p-br').value.trim(), phone = $('p-phone').value.trim();
     if (!no || !name || !hq || !phone) { err.textContent = '사용인번호, 이름, 본부, 휴대폰번호를 모두 입력해 주세요.'; err.hidden = false; return; }
+    if (!NO_RE.test(no)) { err.textContent = NO_MSG; err.hidden = false; return; }
     if ((P.hqs || []).indexOf(hq) < 0) { err.textContent = '신청 대상 본부가 아닙니다. 목록에 등록된 기존 DB 사용 본부를 선택해 주세요.'; err.hidden = false; return; }
     var regions = [$('p-r1').value, $('p-r2').value, $('p-r3').value].map(function (v) { return (v || '').trim(); }).filter(Boolean);
     if (!regions.length) { err.textContent = '희망지역 1순위를 선택해 주세요.'; err.hidden = false; return; }
