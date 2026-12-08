@@ -823,6 +823,14 @@
     function add(label, state, msg) { checks.push({ label: label, state: state, msg: msg }); if (state === 'fail') fatal = true; }
     if (!/\.xlsx$/i.test(fileName)) { add('파일 형식', 'fail', '파일 형식이 맞지 않습니다. 배정받은 엑셀(.xlsx) 파일을 올려주세요.'); return { ok: false, checks: checks }; }
     add('파일 형식', 'pass', '.xlsx');
+    // 수식 셀은 서버가 받지 않는다 → 어느 시트든 수식이 있으면 위치를 알려 주고 바로 멈춘다
+    var fcells = [];
+    wb.SheetNames.forEach(function (name) { var sh = wb.Sheets[name] || {}; Object.keys(sh).forEach(function (key) { if (key.charAt(0) !== '!' && sh[key] && sh[key].f) fcells.push((wb.SheetNames.length > 1 ? name + ' ' : '') + key); }); });
+    if (fcells.length) {
+      var where = fcells.slice(0, 5).join(', ') + (fcells.length > 5 ? ' 외 ' + (fcells.length - 5) + '개' : '');
+      add('수식', 'fail', '수식이 들어 있는 셀이 있습니다 (' + where + '). 수식을 지우고 값을 직접 입력해 저장한 뒤 다시 올려 주세요.');
+      return { ok: false, checks: checks, formula: where };
+    }
     // 열 제목이 양식과 같은 시트를 전부 읽는다 (개인 파일 '피드백' 시트 · 사람별 시트 · 합본 시트). 나머지 시트(상세·요약 등)는 무시.
     var used = [], orderBad = [], invalidSheets = [], rows = [], header = FB_HEADERS.slice();
     // 새 6열 양식, 또는 이미 배포된 7열(담당자명 포함) 양식. 1행이 둘 중 어느 쪽과 정확히 같은지로 판별하고 새 6열 순서로 환산한다.
@@ -841,8 +849,7 @@
       }
       var width = legacy ? LEGACY7.length : FB_HEADERS.length;
       var extra = aoa.some(function (r) { return r.slice(width).some(function (c) { return String(c).trim() !== ''; }); });
-      var formula = Object.keys(wb.Sheets[name]).some(function (key) { return key.charAt(0) !== '!' && !!wb.Sheets[name][key].f; });
-      if (extra || formula) { invalidSheets.push(name + (formula ? ' (수식 포함)' : ' (추가 열 포함)')); return; }
+      if (extra) { invalidSheets.push(name + ' (추가 열 포함)'); return; }
       used.push(name);
       aoa.slice(1).forEach(function (r, k) {
         if (!r.some(function (c) { return String(c).trim() !== ''; })) return;
@@ -919,10 +926,12 @@
     if (!f) return;
     if (!/\.xlsx$/i.test(f.name)) { showChecks(validateWorkbook({ Sheets: {}, SheetNames: [] }, f.name), f.name); return; }
     try {
-      var wb = XLSX.read(new Uint8Array(await DB.fileToArrayBuffer(f)), { type: 'array' });
+      // sheetStubs: 계산값 없이 저장된 수식 셀도 읽어 수식 검사에 걸리게 한다
+      var wb = XLSX.read(new Uint8Array(await DB.fileToArrayBuffer(f)), { type: 'array', sheetStubs: true });
       var v = validateWorkbook(wb, f.name);
       v.file = f;
       showChecks(v, f.name);
+      if (v.formula) window.alert('수식이 들어 있어 제출할 수 없습니다.\n\n위치: ' + v.formula + '\n\n수식을 지우고 값을 직접 입력해 저장한 뒤 다시 올려 주세요.');
     } catch (err) { showChecks({ ok: false, checks: [{ label: '파일 읽기', state: 'fail', msg: '엑셀 파일을 열 수 없습니다. 손상되었거나 암호가 걸려 있습니다.' }] }, f.name); }
   });
   async function submitFeedback() {
