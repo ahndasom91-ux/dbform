@@ -944,10 +944,14 @@
   var IMG_MAX_COUNT = 5, IMG_MAX_EDGE = 2000, IMG_QUALITY = 0.85, IMG_MAX_SRC = 30 * 1048576;
   function imageSubmitHtml(enabled) {
     return '<div class="btn-row" style="margin-top:10px"><button class="btn-ghost" type="button" id="f-img-pick"' + (enabled ? '' : ' disabled') + '>🖼 사진(이미지)으로 제출</button></div>' +
-      '<p class="helper">엑셀을 권장합니다. 이미지는 JPG·PNG·WEBP, 한 번에 1~5장 · 관리자가 직접 확인한 뒤 반영됩니다.</p>';
+      '<p class="helper" id="f-img-help">엑셀을 권장합니다. 이미지는 JPG·PNG·WEBP, 한 번에 1~5장 · 관리자가 직접 확인한 뒤 반영됩니다.</p>';
   }
   function bindImageSubmit() {
     var b = $('f-img-pick'); if (!b) return;
+    if (b.disabled) {   // 비활성 이유를 버튼 아래에 보이게 (기간 밖이면 gateButtons 가 title 에 기간을 적어 둠)
+      var hp = $('f-img-help');
+      if (hp) { hp.textContent = '지금은 이미지로 제출할 수 없습니다 — ' + (b.title || '이번 달 본인 배정이 없습니다.'); hp.classList.add('warn-text'); }
+    }
     b.addEventListener('click', function () {
       if (!window.confirm(IMG_CONFIRM)) return;
       $('fb-img-input').value = ''; $('fb-img-input').click();

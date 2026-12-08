@@ -111,6 +111,8 @@
   .btn-ghost.secondary { border-color: var(--secondary); color: var(--secondary); }
   .btn-ghost { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 700; }
   .btn-ghost:hover { border-color: var(--primary); color: var(--primary); }
+  .btn-ghost:disabled, .btn-ghost:disabled:hover { opacity: .45; cursor: not-allowed; border-color: var(--line); color: var(--text); }
+  .helper.warn-text { color: var(--stop); }
   .btn-ghost.danger:hover { border-color: var(--stop); color: var(--stop); }
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
   .btn-row > .btn { flex: 1; }
