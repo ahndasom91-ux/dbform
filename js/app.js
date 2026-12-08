@@ -52,7 +52,7 @@
   function errorHtml(e) { return '<div class="err">' + esc(e && e.message || e) + '</div>'; }
   function cautionHtml(title, items) {
     if (!items || !items.length) return '';
-    return '<div class="note alert"><b>' + esc(title) + '</b><ul>' + items.map(function (t) { return '<li>' + esc(t.body || t) + '</li>'; }).join('') + '</ul></div>';
+    return '<div class="note alert"><b>' + esc(title) + '</b><ul>' + items.map(function (t) { var x = String(t.body || t); return '<li' + (x.indexOf('★') >= 0 ? ' class="em-stop"' : '') + '>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
   }
   function isManager() { return !!S.me && (S.me.manage === true || S.me.role === '관리자'); }   // 관리 메뉴·산하 처리 (본인 전용 로그인·일반 사용인은 false)
   function isAdmin() { return S.me && S.me.role === '관리자'; }
@@ -345,7 +345,7 @@
       '<dl class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(a.id) + '</dd></div>' +
       '<div class="kv-row"><dt>접수일</dt><dd class="mono">' + esc(a.date) + (a.by ? ' <span class="helper">· 대리 신청: ' + esc(a.by) + '</span>' : '') + '</dd></div>' +
       (a.type === '제외' ? '<div class="kv-row"><dt>적용</dt><dd>다음 달부터 배정 중단</dd></div>' : '<div class="kv-row"><dt>희망지역</dt><dd>' + esc(String(a.regions).split(',').map(function (r, i) { return (i + 1) + '순위 ' + r.trim(); }).join(' · ')) + ' · 배정수량 ' + a.qty + '건</dd></div>') +
-      (a.type === '계속' ? '<div class="kv-row"><dt>신청서</dt><dd>계속 사용 (신청서 불필요 · 전월 배정·피드백 완료로 자동 등록)</dd></div>' : '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + esc(a.file) + ' <span class="helper">(Drive 저장됨)</span></dd></div>') +
+      (a.type === '계속' ? '<div class="kv-row"><dt>신청서</dt><dd>계속 사용 (신청서 불필요 · 전월 배정·피드백 완료로 자동 등록)</dd></div>' : '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + esc(a.file) + '</dd></div>') +
       (a.to_in === 'TO밖' ? '<div class="kv-row"><dt>TO</dt><dd style="color:var(--stop)">본부 TO 대기 (순번 ' + esc(a.to_rank) + ')</dd></div>' : '') +
       (allocLabel(a) ? '<div class="kv-row"><dt>배정 결과</dt><dd>' + esc(allocLabel(a)) + '</dd></div>' : '') + '</dl>' +
       (a.reason ? '<div class="reason"><b>' + (a.status === '반려' ? '반려 사유' : (a.status === '보완' ? '보완 요청 사유' : '처리 메모')) + '</b><br>' + esc(a.reason) + '</div>' : '') +

@@ -140,6 +140,7 @@
 
   .note { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-sub); font-size: 12.5px; }
   .note.alert { border-color: var(--warn-line); background: var(--warn-bg); }
+  .note li.em-stop { color: var(--stop); font-weight: 600; }
   .note.info { border-color: var(--info-line); background: var(--info-bg); }
   .note b { display: block; margin-bottom: 4px; font-weight: 900; }
   .note ul { margin: 0; padding-left: 18px; }
