@@ -728,7 +728,7 @@
     var review, managers;
     if (isAdmin()) {
       try {
-        var adminData = await Promise.all([call('admin.feedbacks', { month: data.month }), call('admin.applications', { month: data.month })]);
+        var adminData = await Promise.all([call('admin.feedbacks', { month: data.month }), call('admin.applications', { month: data.month, managers_only: true })]);
         review = adminData[0]; managers = adminData[1].managers_by_hq || {};
       } catch (e) { el.innerHTML = errorHtml(e); return; }
     }
