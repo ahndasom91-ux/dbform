@@ -229,6 +229,7 @@
   .bulkbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--primary-line); background: var(--primary-soft); border-radius: 12px; font-size: 12.5px; }
   .bulkbar select, .bulkbar input { width: auto; padding: 6px 9px; font-size: 12.5px; }
   .bulkbar .cnt { font-weight: 900; color: var(--primary); }
+  .bulkbar.findbar { margin-top: 8px; background: var(--card-sub); border-color: var(--line); }
 
   /* 관리 파이프라인 */
   .pipe { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }

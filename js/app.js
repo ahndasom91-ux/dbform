@@ -432,18 +432,37 @@
     if (withQty && a.qty) h += '<span class="cell-sub" style="white-space:nowrap">배정수량 ' + a.qty + '건</span>';
     return h;
   }
+  /* 접수함 찾기: 이름·사용인번호·접수번호·본부 검색 + 상태·구분 선택. 화면 안에서만 거르고 서버를 다시 부르지 않는다. 조건은 S.inboxF 에 보관 */
+  function inboxFindHtml() {
+    var f = S.inboxF || {}, cnt = {};
+    A.apps.forEach(function (a) { cnt[a.status] = (cnt[a.status] || 0) + 1; if (a.to_in === 'TO밖') cnt['TO밖'] = (cnt['TO밖'] || 0) + 1; });
+    var st = [['', '상태 전체 (' + A.apps.length + ')']].concat(STATUS_ALL.map(function (s) { return [s, s + ' (' + (cnt[s] || 0) + ')']; })).concat(cnt['TO밖'] ? [['TO밖', 'TO 밖 (' + cnt['TO밖'] + ')']] : []);
+    var ty = [['', '구분 전체'], ['신규', '신규'], ['계속', '계속'], ['제외', '제외']];
+    function opts(list, cur) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + ((cur || '') === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
+    return '<div class="bulkbar findbar"><b>찾기</b>' +
+      '<input id="b-q" type="search" placeholder="이름 · 사용인번호 · 접수번호 · 본부" value="' + esc(f.q || '') + '" style="flex:1;min-width:180px" autocomplete="off">' +
+      '<select id="b-st" title="상태">' + opts(st, f.st) + '</select><select id="b-filter" title="구분">' + opts(ty, f.type) + '</select>' +
+      '<span class="helper" id="b-shown"></span><button class="btn-ghost btn-sm" type="button" id="b-find-reset">초기화</button></div>';
+  }
+  function inboxMatch(a, f) {
+    if (f.type && a.type !== f.type) return false;
+    if (f.st === 'TO밖') { if (a.to_in !== 'TO밖') return false; } else if (f.st && a.status !== f.st) return false;
+    var q = String(f.q || '').toLowerCase().replace(/\s+/g, '');
+    if (!q) return true;
+    return [a.name, a.no, a.id, a.hq, a.to_hq, a.mhq, a.munit, a.mbr, a.br, a.by].join(' ').toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0;
+  }
   function inboxHtml() {
     var h = contBarHtml() + '<div class="sec"><h2 class="sec-title">신청 접수함</h2><p class="sec-desc">신청서 파일을 열어 확인하고 상태를 바꿉니다. <b>접수완료</b>로 바꾸면 확정(로그인 가능·TO 사용·배정 대상)이고, <b>보완</b>은 사유와 함께 사용인에게 다시 올리라고 돌려보내는 것입니다. 배정 결과는 상태 아래에 따로 표시되며 ⑤ 결과 파일을 올리면 채워집니다.</p>' +
       '<div class="bulkbar"><span>선택 <span class="cnt" id="b-cnt">0</span>건</span><select id="b-status"><option value="">상태 선택</option>' + STATUS_ALL.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select>' +
       '<input id="b-reason" placeholder="사유 (선택)" style="flex:1;min-width:140px"><button class="btn-ghost btn-sm" type="button" id="b-reason-to" title="사유 칸에 TO 초과 문구를 넣습니다">TO 초과 사유</button><button class="btn btn-sm" type="button" id="b-apply">선택 건 일괄 변경</button>' +
       '<button class="btn-ghost btn-sm" type="button" data-up="allocations">배정 결과 파일로 일괄 반영</button><button class="btn-ghost btn-sm" type="button" id="b-sample">결과 파일 샘플</button>' +
-      '<select id="b-filter" title="구분 필터">' + ['전체', '신규', '계속', '제외'].map(function (f) { return '<option' + ((A.filter || '전체') === f ? ' selected' : '') + '>' + f + '</option>'; }).join('') + '</select>' +
       (function () { var n = A.apps.filter(function (a) { return a.to_in === 'TO밖'; }).length; return n ? '<span class="pill stop">TO 밖 ' + n + '</span>' : ''; })() + '</div>' +
-      '<div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="b-all"></th><th>접수번호</th><th>신청자</th><th>관리자 (본부장)</th><th>희망지역</th><th>신청서</th><th>상태</th><th>사유</th></tr></thead><tbody>';
+      inboxFindHtml() +
+      '<div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="b-all" title="화면에 보이는 신청만 모두 선택"></th><th>접수번호</th><th>신청자</th><th>관리자 (본부장)</th><th>희망지역</th><th>신청서</th><th>상태</th><th>사유</th></tr></thead><tbody>';
     if (!A.apps.length) h += '<tr><td colspan="8" class="dash">이번 달 신청이 없습니다.</td></tr>';
+    else h += '<tr id="b-none" hidden><td colspan="8" class="dash">조건에 맞는 신청이 없습니다.</td></tr>';
     A.apps.forEach(function (a, i) {
-      if (A.filter && A.filter !== '전체' && a.type !== A.filter) return;
-      h += '<tr><td><input type="checkbox" data-sel="' + i + '"></td><td class="mono">' + esc(a.id.slice(3)) + (a.resend ? '<span class="cell-sub" style="color:var(--warn)">재발송 요청</span>' : '') + '</td><td class="name">' + esc(a.name) + (a.type === '제외' ? ' ' + pillOf('제외 신청') : (a.type === '계속' ? ' <span class="pill ok">계속</span>' : '')) + '<span class="cell-sub">신청 ' + esc(a.hq) + (a.by ? ' · 대리 ' + esc(a.by) : '') + (function () { var t = A.toByHq && A.toByHq[a.to_hq || a.hq]; return t ? ' · ' + ((a.to_hq || a.hq) !== a.hq ? 'TO본부 <b>' + esc(a.to_hq) + '</b> ' : '') + '<span style="color:' + (t.state !== 'ok' ? 'var(--stop)' : 'var(--sub)') + '">TO 계속 ' + (t.continuing || 0) + ' · 확정 ' + t.confirmed + ' · 대기 ' + t.waiting + ' / ' + t.limit + '</span>' + (t.reviewed === false ? ' <span class="pill neutral">검토 전</span>' : '') : ''; })() + (a.to_in ? '<br>TO 순번 ' + esc(a.to_rank) + (A.toByHq && A.toByHq[a.to_hq || a.hq] ? ' / ' + A.toByHq[a.to_hq || a.hq].limit : '') + (a.to_in === 'TO밖' ? ' <span class="pill stop">TO 밖</span>' : '') : '') + '</span>' + orgCellLine(a) + '</td><td>' + (a.org === '확인' || a.org === '본부불일치' ? mgrCell(a.mhq, a.munit, a.mbr) : mgrCell(a.hq, '', '')) + '</td><td>' + regionsCell(a, true) + '</td>' +
+      h += '<tr data-row="' + i + '"><td><input type="checkbox" data-sel="' + i + '"></td><td class="mono">' + esc(a.id.slice(3)) + (a.resend ? '<span class="cell-sub" style="color:var(--warn)">재발송 요청</span>' : '') + '</td><td class="name">' + esc(a.name) + (a.type === '제외' ? ' ' + pillOf('제외 신청') : (a.type === '계속' ? ' <span class="pill ok">계속</span>' : '')) + '<span class="cell-sub">신청 ' + esc(a.hq) + (a.by ? ' · 대리 ' + esc(a.by) : '') + (function () { var t = A.toByHq && A.toByHq[a.to_hq || a.hq]; return t ? ' · ' + ((a.to_hq || a.hq) !== a.hq ? 'TO본부 <b>' + esc(a.to_hq) + '</b> ' : '') + '<span style="color:' + (t.state !== 'ok' ? 'var(--stop)' : 'var(--sub)') + '">TO 계속 ' + (t.continuing || 0) + ' · 확정 ' + t.confirmed + ' · 대기 ' + t.waiting + ' / ' + t.limit + '</span>' + (t.reviewed === false ? ' <span class="pill neutral">검토 전</span>' : '') : ''; })() + (a.to_in ? '<br>TO 순번 ' + esc(a.to_rank) + (A.toByHq && A.toByHq[a.to_hq || a.hq] ? ' / ' + A.toByHq[a.to_hq || a.hq].limit : '') + (a.to_in === 'TO밖' ? ' <span class="pill stop">TO 밖</span>' : '') : '') + '</span>' + orgCellLine(a) + '</td><td>' + (a.org === '확인' || a.org === '본부불일치' ? mgrCell(a.mhq, a.munit, a.mbr) : mgrCell(a.hq, '', '')) + '</td><td>' + regionsCell(a, true) + '</td>' +
         (a.type === '계속' ? '<td class="dash">—</td>' : '<td><a class="link thumb-hover" data-thumb="' + esc((String(a.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(a.file_url) + '" target="_blank" rel="noopener">열기</a></td>') +
         '<td><select data-app="' + i + '">' + STATUS_ALL.map(function (s) { return '<option' + (s === a.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + (a.by_proc === '자동(계속)' ? '<span class="cell-sub">처리자 자동(계속)</span>' : '') + '</td>' +
         '<td><input data-reason="' + i + '" value="' + esc(a.reason) + '" placeholder="사유 · 메모" style="min-width:160px"></td></tr>';
@@ -466,7 +485,8 @@
   /* 접수함 바인딩 — 신청 탭(관리자) 에서 사용. run(fn, okMsg) 는 처리 후 화면을 다시 그린다. */
   function bindInbox(el, run) {
     $('b-reason-to').addEventListener('click', function () { $('b-reason').value = '본부 TO(' + (A.cfg.hq_to_default || '10') + '명) 초과'; $('b-status').value = '반려'; });
-    function selected() { return Array.prototype.map.call(el.querySelectorAll('input[data-sel]:checked'), function (c) { return A.apps[+c.dataset.sel].id; }); }
+    function visibleBox(c) { var tr = c.closest('tr'); return !(tr && tr.hidden); }
+    function selected() { return Array.prototype.filter.call(el.querySelectorAll('input[data-sel]:checked'), visibleBox).map(function (c) { return A.apps[+c.dataset.sel].id; }); }
     function refreshCnt() { $('b-cnt').textContent = selected().length; }
     /** 접수완료로 확정하기 전 확인: TO 밖 건 포함 · 계속 사용자 검토 전 */
     function confirmConfirm(ids, st) {
@@ -476,7 +496,25 @@
       if (!(A.cont && A.cont.reviewed) && !window.confirm('계속 사용자 검토 전입니다. 확정해도 이후 계속 사용자 반영으로 TO 밖이 될 수 있습니다. 계속할까요?')) return false;
       return true;
     }
-    $('b-filter').addEventListener('change', function () { A.filter = $('b-filter').value; run(async function () {}); });
+    /** 찾기 조건으로 행을 숨기고, 숨긴 행의 체크는 풀어 일괄 변경에 섞이지 않게 한다 */
+    function applyFind() {
+      var f = { q: $('b-q').value.trim(), st: $('b-st').value, type: $('b-filter').value }, shown = 0;
+      S.inboxF = f;
+      el.querySelectorAll('tr[data-row]').forEach(function (tr) {
+        var ok = inboxMatch(A.apps[+tr.dataset.row], f);
+        tr.hidden = !ok;
+        if (ok) shown++; else { var c = tr.querySelector('input[data-sel]'); if (c) c.checked = false; }
+      });
+      var none = $('b-none'); if (none) none.hidden = shown > 0 || !A.apps.length;
+      $('b-shown').textContent = (f.q || f.st || f.type) ? '표시 ' + shown + ' / 전체 ' + A.apps.length + '건' : '전체 ' + A.apps.length + '건';
+      $('b-all').checked = false;
+      refreshCnt();
+    }
+    $('b-q').addEventListener('input', applyFind);
+    $('b-st').addEventListener('change', applyFind);
+    $('b-filter').addEventListener('change', applyFind);
+    $('b-find-reset').addEventListener('click', function () { $('b-q').value = ''; $('b-st').value = ''; $('b-filter').value = ''; applyFind(); $('b-q').focus(); });
+    applyFind();
     $('c-sync').addEventListener('click', function () { run(async function () { var r = await call('admin.continueSync'); A.contResult = r.result; }, '계속 사용자 명단을 다시 반영했습니다.'); });
     $('c-review').addEventListener('click', function () {
       var done = $('c-review').dataset.done === '1';
@@ -487,7 +525,7 @@
       run(async function () { await call('admin.continueReview', { done: done }); }, done ? '검토 완료로 표시했습니다.' : '검토 완료 표시를 취소했습니다.');
     });
     el.querySelectorAll('input[data-sel]').forEach(function (c) { c.addEventListener('change', refreshCnt); });
-    $('b-all').addEventListener('change', function () { el.querySelectorAll('input[data-sel]').forEach(function (c) { c.checked = $('b-all').checked; }); refreshCnt(); });
+    $('b-all').addEventListener('change', function () { el.querySelectorAll('input[data-sel]').forEach(function (c) { if (visibleBox(c)) c.checked = $('b-all').checked; }); refreshCnt(); });
     $('b-apply').addEventListener('click', function () {
       var ids = selected(), st = $('b-status').value, rs = $('b-reason').value.trim();
       if (!ids.length) { toast('처리할 신청을 체크해 주세요.', 'stop'); return; }
