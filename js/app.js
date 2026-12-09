@@ -1032,7 +1032,10 @@
     h += '</div></div>';
     if (data.notices.notice.length) {
       h += '<hr class="rule"><div class="sec"><h2 class="sec-title">공지</h2>';
-      data.notices.notice.forEach(function (n) { h += '<div class="note"><b>' + esc(n.title) + ' <span class="helper mono">' + esc(n.at) + '</span></b>' + esc(n.body) + '</div>'; });
+      // 공지 여러 줄은 박스 하나에 줄마다 표시 (제목이 기본값 '공지'가 아니면 줄 앞에 굵게), 날짜는 가장 최근 게시일 하나
+      var lastAt = data.notices.notice.map(function (n) { return String(n.at || ''); }).sort().pop() || '';
+      h += '<div class="note"><b>공지' + (lastAt ? ' <span class="helper mono">' + esc(lastAt) + '</span>' : '') + '</b>' +
+        data.notices.notice.map(function (n) { var t = String(n.title || '').trim(); return '<div style="margin-top:4px">' + (t && t !== '공지' ? '<b>' + esc(t) + '</b> ' : '') + esc(n.body) + '</div>'; }).join('') + '</div>';
       h += '</div>';
     }
     el.innerHTML = h;
