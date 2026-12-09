@@ -242,7 +242,7 @@
   }
   $('p-open').addEventListener('click', function () { $('p-form').hidden = false; $('p-done').hidden = true; $('p-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   /* ───────── 로그인 전 내 신청 확인 ───────── */
-  function statusCardHtml(a) {
+  function statusCardHtml(a, who) {
     var st = a.status, cls = st === '반려' ? 'stop' : (st === '접수완료' ? 'ok' : (st === '보완' ? 'warn' : ''));
     var o = { type: a.type, status: st, alloc: a.alloc };
     var regs = String(a.regions || '').split(',').map(function (r, i) { return r.trim() ? (i + 1) + '순위 ' + r.trim() : ''; }).filter(Boolean).join(' · ');
@@ -252,18 +252,20 @@
     else if (st === '보완') msg = '<div class="note alert" style="margin-top:8px"><b>신청서를 다시 제출해 주세요</b>위 사유를 반영해 신청서를 다시 작성·촬영해 제출하면 다시 접수 상태가 됩니다.</div>' +
       '<div class="btn-row"><button class="btn btn-sm" type="button" data-s-resubmit="1">신청서 다시 제출하기</button></div>';
     else if (st === '반려') msg = '<div class="note info" style="margin-top:8px">반려되었습니다. 사유를 확인하고 「신청서 제출하기」로 새로 신청할 수 있습니다. 문의: RP영업지원팀 안다솜 과장</div>';
-    return '<div class="result ' + cls + '"><div class="result-top"><div class="result-who">' + (a.type === '제외' ? pillOf('제외 신청') : (a.type === '계속' ? '<span class="pill ok">계속 사용</span>' : '<span class="pill info">신규 신청</span>')) + '</div>' + pillOf(statusLabel(o)) + '</div>' +
+    return '<div class="result ' + cls + '"><div class="result-top"><div class="result-who">' + esc(who.name) + ' ' + (a.type === '제외' ? pillOf('제외 신청') : (a.type === '계속' ? '<span class="pill ok">계속 사용</span>' : '<span class="pill info">신규 신청</span>')) + '</div>' + pillOf(statusLabel(o)) + '</div>' +
       timelineHtml(o) +
-      '<dl class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(a.id) + '</dd></div>' +
+      '<dl class="kv"><div class="kv-row"><dt>사용인번호</dt><dd class="mono">' + esc(who.no) + '</dd></div>' +
+      '<div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(a.id) + '</dd></div>' +
       '<div class="kv-row"><dt>접수일</dt><dd class="mono">' + esc(a.date) + '</dd></div>' +
       (a.type === '제외' ? '' : '<div class="kv-row"><dt>희망지역</dt><dd>' + esc(regs) + ' · 배정수량 ' + esc(a.qty) + '건</dd></div>') +
       (allocLabel(o) ? '<div class="kv-row"><dt>배정 결과</dt><dd>' + esc(allocLabel(o)) + '</dd></div>' : '') + '</dl>' +
       (a.reason ? '<div class="reason"><b>' + (st === '반려' ? '반려 사유' : '보완 요청 사유') + '</b><br>' + esc(a.reason) + '</div>' : '') + msg + '</div>';
   }
-  function statusResultHtml(r) {
-    var html = '<p class="sec-desc" style="margin-top:12px">' + esc(monthKo(r.month)) + ' 배정분 신청</p>';
+  /** who = 조회에 쓴 사용인번호·이름 (서버가 세 정보가 모두 맞을 때만 결과를 주므로 본인 정보와 같다) */
+  function statusResultHtml(r, who) {
+    var html = '<p class="sec-desc" style="margin-top:12px"><b>' + esc(who.name) + '</b> <span class="mono">(' + esc(who.no) + ')</span> 님 · ' + esc(monthKo(r.month)) + ' 배정분 신청</p>';
     if (!r.applications.length) html += '<div class="note info">이번 달 접수된 신청이 없습니다. 신청 전이면 「신청서 제출하기」로 신청해 주세요. 문의: RP영업지원팀 안다솜 과장</div>';
-    else html += r.applications.map(statusCardHtml).join('');
+    else html += r.applications.map(function (a) { return statusCardHtml(a, who); }).join('');
     if (r.can_login) html += '<div class="note info" style="margin-top:8px">이 사용인번호는 로그인할 수 있습니다. 아래 로그인에서 배정·피드백을 확인하세요.</div>';
     return html;
   }
@@ -277,7 +279,7 @@
     $('s-go').disabled = true;
     try {
       var r = await DB.api('public.applyStatus', { no: no, name: name, phone: phone });
-      box.innerHTML = statusResultHtml(r); box.hidden = false;
+      box.innerHTML = statusResultHtml(r, { no: no, name: name }); box.hidden = false;
     } catch (e) { err.textContent = e.message; err.hidden = false; }
     finally { $('s-go').disabled = false; }
   });
