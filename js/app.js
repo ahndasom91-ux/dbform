@@ -538,7 +538,7 @@
     var hasMineEx = mineApps.some(function (a) { return a.type === '제외' && a.status !== '반려'; });
     html += '<div class="sec"><h2 class="sec-title">내 DB 신청 <span class="helper">' + monthKo(data.month) + ' · 본인</span></h2>';
     if (mineApps.length) mineApps.forEach(function (a) { html += appCardHtml(a, { cancel: true }); });
-    else html += '<p class="sec-desc">본인이 DB를 받으려면 신청하세요. 신청하지 않으면 배정 대상이 아닙니다. (관리 역할만으로는 신청·배정 대상이 되지 않습니다)</p>';
+    else html += '<p class="sec-desc">본인이 DB를 받으려면 신청하세요. </p>';
     html += '<div class="btn-row"><button class="btn" type="button" data-open="신규" data-self="1"' + (hasMineNew ? ' disabled' : '') + '>본인 신규 신청</button><button class="btn-ghost" type="button" data-open="제외" data-self="1"' + (hasMineEx ? ' disabled' : '') + '>본인 제외 신청</button></div></div><hr class="rule">';
     var cnt = { nw: 0, ex: 0, ing: 0, done: 0 };
     apps.forEach(function (a) { if (a.type === '제외') cnt.ex++; else cnt.nw++; if (a.status === '접수완료') cnt.done++; else if (a.status !== '반려') cnt.ing++; });
@@ -555,16 +555,16 @@
         (t.continuing_list || []).map(function (u) { return '<span class="chip">계속 · ' + esc(u.name) + (u.br ? ' · ' + esc(u.br) : '') + '</span>'; }).join('') +
         (t.confirmed_list || []).map(function (u) { return '<span class="chip">' + esc(u.name) + (u.br ? ' · ' + esc(u.br) : '') + '</span>'; }).join('') + '</div></details></div><hr class="rule">';
     }
-    html += '<div class="sec"><h2 class="sec-title">' + esc(S.boot.scope) + ' 신청 진행상황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 · 범위 안의 사용인만 표시됩니다. 산하 사용인 대신 신규·제외 신청을 올리거나, 접수·보완 상태인 신청을 취소할 수 있습니다. 보완 요청 건은 신청서를 다시 올릴 수 있습니다.</p>' +
+    html += '<div class="sec"><h2 class="sec-title">' + esc(S.boot.scope) + ' 신청 진행상황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 · 범위 안의 사용자만 표시됩니다.<br>산하 사용인 대신 신규·제외 신청을 올리거나, 접수·보완 상태인 신청을 취소할 수 있습니다.<br>보완 요청 건은 신청서를 다시 올릴 수 있습니다.</p>' +
       '<div class="kpis"><div class="kpi accent"><span class="kpi-label">신규 신청</span><span class="kpi-value mono">' + cnt.nw + '<small>건</small></span></div>' +
       '<div class="kpi warn"><span class="kpi-label">제외 신청</span><span class="kpi-value mono">' + cnt.ex + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">진행 중</span><span class="kpi-value mono">' + cnt.ing + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">접수완료</span><span class="kpi-value mono">' + cnt.done + '<small>건</small></span></div></div>' +
       '<div class="btn-row"><button class="btn" type="button" data-open="신규">산하 대리 신규 신청</button><button class="btn-ghost" type="button" data-open="제외">산하 대리 제외 신청</button></div>' +
-      '<p class="helper">대리 신청은 신청자 정보(GP 사용인번호·이름·휴대폰)를 입력해 올립니다. 내 산하가 아니면 접수되지 않습니다. 산하 표에는 이번 달 신청·계속·배정 기록이 있는 사람만 나옵니다.</p>' + '</div>';
+      '<p class="helper">대리 신청은 신청자 정보(GP 사용인번호·이름·휴대폰)를 입력해 올립니다.<br>관리 표에는 이번 달 신청·계속·배정 기록이 있는 사람만 나옵니다.</p>' + '</div>';
     if (S.applyFormType) html += applyFormHtml(S.applyFormType, users);
     html += '<div class="table-wrap"><table><thead><tr><th>사용인</th><th>구분</th><th>접수일</th><th>희망지역</th><th>진행상태</th><th>사유 · 메모</th><th></th></tr></thead><tbody>';
-    if (!rows.length) html += '<tr><td colspan="7" class="dash">이번 달 신청·계속·배정 기록이 있는 산하 사람이 없습니다.</td></tr>';
+    if (!rows.length) html += '<tr><td colspan="7" class="dash">이번 달 신청·계속·배정 기록이 있는 산하 사용자가 없습니다.</td></tr>';
     rows.forEach(function (r) {
       var u = r.u, a = r.a;
       html += '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub">' + esc([u.unit, u.br].filter(Boolean).join(' · ')) + '</span></td>';
@@ -574,7 +574,7 @@
       html += '<td>' + (a.type === '제외' ? pillOf('제외 신청') : (a.type === '계속' ? '<span class="pill ok">계속</span>' : '<span class="pill info">신규</span>')) + (a.by ? '<span class="cell-sub">대리 ' + esc(a.by) + '</span>' : '') + (a.to_in ? '<span class="cell-sub" style="color:' + (a.to_in === 'TO밖' ? 'var(--stop)' : 'var(--sub)') + '">TO 순번 ' + esc(a.to_rank) + (a.to_in === 'TO밖' ? ' · TO 밖' : '') + '</span>' : '') + '</td><td class="mono">' + esc(a.date.slice(5)) + '</td><td>' + (a.type === '제외' ? '<span class="dash">—</span>' : esc(a.regions)) + '</td><td>' + pillOf(statusLabel(a)) + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + '</td><td class="why">' + (a.reason ? esc(a.reason) : '<span class="dash">—</span>') + '</td>' +
         '<td><div class="btn-row" style="flex-wrap:nowrap;margin:0">' + (a.status === '보완' ? '<button class="btn btn-sm" type="button" data-reopen="' + esc(a.id) + '" data-rtype="' + esc(a.type) + '" data-rno="' + esc(a.no) + '">다시 올리기</button>' : '') + (canCancel(a) ? '<button class="btn-ghost btn-sm danger" type="button" data-cancel="' + esc(a.id) + '">취소</button>' : '') + '</div></td></tr>';
     });
-    html += '</tbody></table></div><p class="helper">승인·반려·배정 처리는 실무자(어드민)가 합니다. 관리직은 산하 신청 올리기, 보완 건 다시 올리기, 접수·보완 상태 취소까지만 할 수 있습니다.</p>';
+    html += '</tbody></table></div><p class="helper">승인·반려·배정 처리는 실무자가 합니다. 관리직은 산하 신청 올리기, 보완 건 다시 올리기, 접수·보완 상태 취소까지만 할 수 있습니다.</p>';
     el.innerHTML = html;
     bindApplyForm(data);
     gateButtons(el, 'apply', '[data-open], #a-submit');
@@ -753,7 +753,7 @@
       data.mails.forEach(function (m) { h += '<tr><td class="mono">' + esc(String(m['발송일시']).slice(5, 16).replace('T', ' ')) + '</td><td>' + esc(m['분리단위']) + '</td><td class="name">' + esc(m['대상']) + '</td><td class="mono">' + esc(m['수신자']) + '</td><td class="num mono">' + esc(m['건수']) + '</td></tr>'; });
       h += '</tbody></table></div></div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출 현황</h2>' +
         '<div class="table-wrap"><table><thead><tr><th>대상자</th><th style="text-align:right">배정</th><th style="text-align:right">기재</th><th>검토상태</th><th>최근 제출</th></tr></thead><tbody>';
-      if (!data.rows.length) h += '<tr><td colspan="5" class="dash">이번 달 배정된 사용인이 없습니다.</td></tr>';
+      if (!data.rows.length) h += '<tr><td colspan="5" class="dash">이번 달 배정된 사용자가 없습니다.</td></tr>';
       data.rows.forEach(function (r) { h += '<tr><td class="name">' + esc(r.user.name) + '<span class="cell-sub">' + esc(r.user.br || r.user.unit) + '</span></td><td class="num mono">' + r.count + '</td><td class="num mono">' + (r.image ? '이미지' : r.filled) + '</td><td>' + pillOf(r.review) + (r.image ? '<span class="cell-sub">이미지 제출 · 관리자 확인</span>' : '') + '</td><td class="mono">' + (r.at ? esc(r.at.slice(5, 16).replace('T', ' ')) + ' <span class="cell-sub">v' + r.ver + (r.by ? ' · ' + esc(r.by) : '') + (r.note ? ' · ' + esc(r.note) : '') + '</span>' : '<span class="dash">—</span>') + '</td></tr>'; });
       h += '</tbody></table></div><p class="helper">피드백 파일 자체는 Drive 에만 저장되고 관리자만 엽니다. 여기에는 건수와 검토상태만 표시됩니다.</p></div>';
       // 관리직 대리 제출: 산하 사용인 피드백을 모아서 올림
@@ -763,7 +763,7 @@
         : '<p class="sec-desc">본인 배정 기록이 없습니다. 관리 역할만으로는 피드백 제출 대상이 아닙니다.</p>') + '</div><hr class="rule">';
       var canUploadM = data.rows.some(function (r) { return r.count > 0; }) || !!(ownAl && ownAl.status === '배정');
       h += '<hr class="rule"><div class="sec"><h2 class="sec-title">피드백 모아서 제출 <span class="helper">(산하 사용인 대리)</span></h2>' +
-        '<p class="sec-desc">사용인이 직접 내지 못한 피드백을 대신 올립니다. <b>사람별 파일을 하나씩</b> 올려도 되고, <b>한 파일에 사람별 시트</b>로 묶어도 되고, <b>한 시트에 전부 붙여넣은 파일</b>도 됩니다. 행마다 있는 사용인번호로 사람을 나눠 각각 제출로 기록합니다.</p>' +
+        '<p class="sec-desc">사용인이 직접 내지 못한 피드백을 대신 올립니다.<br><b>사람별 파일을 하나씩</b> 올려도 되고, <b>한 파일에 사람별 시트</b>로 묶어도 되고, <b>한 시트에 전부 붙여넣은 파일</b>도 됩니다.<br>행마다 있는 사용인번호로 사람을 나눠 각각 제출로 기록합니다.</p>' +
         '<div class="note"><b>업로드 전에 자동으로 확인하는 것</b><ul>' +
         '<li>파일 형식: <span class="mono">.xlsx</span> · 1행 열 제목이 아래와 순서까지 같은 시트만 읽습니다 (그 외 시트는 무시)</li>' +
         '<li>사용인번호 열이 비어 있는 행이 있으면 받지 않습니다 · 계약번호 열은 수정 금지</li>' +
