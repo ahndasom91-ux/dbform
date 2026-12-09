@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=202612101000">
+<link rel="stylesheet" href="css/app.css?v=202612101100">
 <script>
 window.__diagLog = [];
 window.diag = function (m) {
@@ -53,7 +53,23 @@ setTimeout(function () { var l = document.getElementById('l-loading'); if (l && 
           <div class="stepcard"><div class="sc-head"><div class="sc-no">2</div><div><div class="sc-title">확인 · 배정</div><div class="sc-desc">RP영업지원팀이 신청서를 확인하고 배정을 확정합니다. 진행 상태는 접수번호로 안내됩니다.</div></div></div></div>
           <div class="stepcard"><div class="sc-head"><div class="sc-no">3</div><div><div class="sc-title">로그인 후 배정 확인 · 피드백 제출</div><div class="sc-desc">배정이 확정되면 사용인번호 · 이름 · 휴대폰번호로 로그인해 배정 결과를 확인하고 컨택 피드백을 제출합니다.</div></div></div></div>
           <div id="p-window" class="note info" style="margin-bottom:10px" hidden></div>
-          <div class="btn-row"><button class="btn secondary" type="button" id="p-open">📝 신청서 제출하기 <small style="font-weight:normal;opacity:.85">· 처음 신청 · 로그인 불필요</small></button></div>
+          <div class="btn-row"><button class="btn secondary" type="button" id="p-open">📝 신청서 제출하기 <small style="font-weight:normal;opacity:.85">· 처음 신청 · 로그인 불필요</small></button> <button class="btn secondary" type="button" id="s-open">🔎 내 신청 확인하기 <small style="font-weight:normal;opacity:.85">· 로그인 불필요</small></button></div>
+        </div>
+
+        <!-- 로그인 전 내 신청 진행상황 -->
+        <div class="sec" id="s-form" hidden>
+          <h2 class="sec-title">내 신청 확인</h2>
+          <p class="sec-desc">신청할 때 입력한 정보로 본인 확인 후 이번 달 신청 진행상황을 보여 드립니다.<br>5회 연속 실패 시 30분간 조회·로그인이 불가합니다.</p>
+          <div class="fields">
+            <div class="row2">
+              <div class="field"><label for="s-no">GP 사용인번호 <span class="req">*</span></label><input id="s-no" class="mono" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="숫자 6자리 (예: 412133)" autocomplete="off"></div>
+              <div class="field"><label for="s-name">이름 <span class="req">*</span></label><input id="s-name" placeholder="홍길동" autocomplete="off"></div>
+            </div>
+            <div class="field"><label for="s-phone">휴대폰번호 <span class="req">*</span></label><input id="s-phone" class="mono" inputmode="numeric" placeholder="010-0000-0000" autocomplete="off"></div>
+            <div class="err" id="s-err" hidden></div>
+            <div class="btn-row"><button class="btn secondary" type="button" id="s-go">조회하기</button><button class="btn-ghost" type="button" id="s-close" style="flex:0 0 auto">닫기</button></div>
+          </div>
+          <div id="s-result" hidden></div>
         </div>
 
         <!-- 로그인 전 신청서 제출 -->
@@ -182,7 +198,7 @@ setTimeout(function () { var l = document.getElementById('l-loading'); if (l && 
 
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="diagShow('엑셀 라이브러리(cdnjs) 로드 실패')"></script>
 <script src="js/api.js?v=202612011416" onerror="diagShow('api.js 로드 실패')"></script>
-<script src="js/app.js?v=202612101000" onerror="diagShow('app.js 로드 실패')"></script>
+<script src="js/app.js?v=202612101100" onerror="diagShow('app.js 로드 실패')"></script>
 <script>diag("스크립트 로드 완료 (api.js " + (window.DB && DB.api ? "OK" : "없음") + ")");</script>
 </body>
 </html>

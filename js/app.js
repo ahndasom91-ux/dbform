@@ -102,7 +102,7 @@
       if (isAdminEntry) {
         $('l-admin').hidden = false; $('l-admin-toggle-wrap').hidden = true;
         var guide = $('p-open').closest('.sec'); if (guide) guide.hidden = true;
-        $('p-form').hidden = true;
+        $('p-form').hidden = true; $('s-form').hidden = true;
         var sub = document.querySelector('#login-view .subtitle'); if (sub) sub.textContent = '관리자 입구 · RP영업지원팀';
         setTimeout(function () { $('l-apw').focus(); }, 50);
       }
@@ -116,7 +116,7 @@
   }
   /* GP 사용인번호: 숫자 6자리만 (입력 중 숫자 외 문자 제거 · 6자리로 자름) */
   var NO_RE = /^\d{6}$/, NO_MSG = 'GP 사용인번호는 숫자 6자리로 입력해 주세요.';
-  ['l-no', 'p-no'].forEach(function (id) { var el = $(id); if (!el) return; el.addEventListener('input', function () { var v = el.value.replace(/\D/g, '').slice(0, 6); if (v !== el.value) el.value = v; }); });
+  ['l-no', 'p-no', 's-no'].forEach(function (id) { var el = $(id); if (!el) return; el.addEventListener('input', function () { var v = el.value.replace(/\D/g, '').slice(0, 6); if (v !== el.value) el.value = v; }); });
   $('l-go').addEventListener('click', async function () {
     var err = $('l-err'); err.hidden = true;
     var no = $('l-no').value.trim(), name = $('l-name').value.trim(), phone = $('l-phone').value.trim();
@@ -241,6 +241,53 @@
     return t.hq + ' 본부는 이번 달 계속 ' + k + '명 · 확정 ' + c + '명 · 접수 대기 ' + w + '명으로 TO(' + t.limit + '명)를 넘었습니다.\n접수는 되지만 먼저 접수된 신청부터 확인되어 「배정 대기」가 될 수 있습니다.\n계속 제출할까요?';
   }
   $('p-open').addEventListener('click', function () { $('p-form').hidden = false; $('p-done').hidden = true; $('p-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  /* ───────── 로그인 전 내 신청 확인 ───────── */
+  function statusCardHtml(a) {
+    var st = a.status, cls = st === '반려' ? 'stop' : (st === '접수완료' ? 'ok' : (st === '보완' ? 'warn' : ''));
+    var o = { type: a.type, status: st, alloc: a.alloc };
+    var regs = String(a.regions || '').split(',').map(function (r, i) { return r.trim() ? (i + 1) + '순위 ' + r.trim() : ''; }).filter(Boolean).join(' · ');
+    var msg = '';
+    if (st === '접수') msg = '<div class="note info" style="margin-top:8px">접수되어 RP영업지원팀의 확인을 기다리고 있습니다. 확인이 끝나면 상태가 바뀝니다.</div>';
+    else if (st === '접수완료') msg = '<div class="note info" style="margin-top:8px">확정되었습니다. 로그인해서 배정·피드백을 확인하세요.</div>';
+    else if (st === '보완') msg = '<div class="note alert" style="margin-top:8px"><b>신청서를 다시 제출해 주세요</b>위 사유를 반영해 신청서를 다시 작성·촬영해 제출하면 다시 접수 상태가 됩니다.</div>' +
+      '<div class="btn-row"><button class="btn btn-sm" type="button" data-s-resubmit="1">신청서 다시 제출하기</button></div>';
+    else if (st === '반려') msg = '<div class="note info" style="margin-top:8px">반려되었습니다. 사유를 확인하고 「신청서 제출하기」로 새로 신청할 수 있습니다. 문의: RP영업지원팀 안다솜 과장</div>';
+    return '<div class="result ' + cls + '"><div class="result-top"><div class="result-who">' + (a.type === '제외' ? pillOf('제외 신청') : (a.type === '계속' ? '<span class="pill ok">계속 사용</span>' : '<span class="pill info">신규 신청</span>')) + '</div>' + pillOf(statusLabel(o)) + '</div>' +
+      timelineHtml(o) +
+      '<dl class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(a.id) + '</dd></div>' +
+      '<div class="kv-row"><dt>접수일</dt><dd class="mono">' + esc(a.date) + '</dd></div>' +
+      (a.type === '제외' ? '' : '<div class="kv-row"><dt>희망지역</dt><dd>' + esc(regs) + ' · 배정수량 ' + esc(a.qty) + '건</dd></div>') +
+      (allocLabel(o) ? '<div class="kv-row"><dt>배정 결과</dt><dd>' + esc(allocLabel(o)) + '</dd></div>' : '') + '</dl>' +
+      (a.reason ? '<div class="reason"><b>' + (st === '반려' ? '반려 사유' : '보완 요청 사유') + '</b><br>' + esc(a.reason) + '</div>' : '') + msg + '</div>';
+  }
+  function statusResultHtml(r) {
+    var html = '<p class="sec-desc" style="margin-top:12px">' + esc(monthKo(r.month)) + ' 배정분 신청</p>';
+    if (!r.applications.length) html += '<div class="note info">이번 달 접수된 신청이 없습니다. 신청 전이면 「신청서 제출하기」로 신청해 주세요. 문의: RP영업지원팀 안다솜 과장</div>';
+    else html += r.applications.map(statusCardHtml).join('');
+    if (r.can_login) html += '<div class="note info" style="margin-top:8px">이 사용인번호는 로그인할 수 있습니다. 아래 로그인에서 배정·피드백을 확인하세요.</div>';
+    return html;
+  }
+  $('s-open').addEventListener('click', function () { $('s-form').hidden = false; $('s-form').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('s-close').addEventListener('click', function () { $('s-form').hidden = true; $('s-result').hidden = true; $('s-result').innerHTML = ''; $('s-err').hidden = true; });
+  $('s-go').addEventListener('click', async function () {
+    var err = $('s-err'), box = $('s-result'); err.hidden = true; box.hidden = true; box.innerHTML = '';
+    var no = $('s-no').value.trim(), name = $('s-name').value.trim(), phone = $('s-phone').value.trim();
+    if (!no || !name || !phone) { err.textContent = '사용인번호, 이름, 휴대폰번호를 모두 입력해 주세요.'; err.hidden = false; return; }
+    if (!NO_RE.test(no)) { err.textContent = NO_MSG; err.hidden = false; return; }
+    $('s-go').disabled = true;
+    try {
+      var r = await DB.api('public.applyStatus', { no: no, name: name, phone: phone });
+      box.innerHTML = statusResultHtml(r); box.hidden = false;
+    } catch (e) { err.textContent = e.message; err.hidden = false; }
+    finally { $('s-go').disabled = false; }
+  });
+  $('s-phone').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('s-go').click(); });
+  $('s-result').addEventListener('click', function (e) {
+    if (!e.target.closest('[data-s-resubmit]')) return;
+    if (!windowOf('apply').is_open) { toast('지금은 신청서 접수 기간이 아닙니다.', 'stop'); return; }
+    ['no', 'name', 'phone'].forEach(function (k) { var el = $('p-' + k); el.value = $('s-' + k).value.trim(); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    $('p-open').click();
+  });
   $('p-close').addEventListener('click', function () { $('p-form').hidden = true; P.file = null; $('p-filechip').innerHTML = ''; publicReady(); });
   $('p-cam').addEventListener('click', function () { $('cam-input').dataset.target = 'public'; $('cam-input').value = ''; $('cam-input').click(); });
   $('p-file').addEventListener('click', function () { $('file-input').dataset.target = 'public'; $('file-input').value = ''; $('file-input').click(); });
