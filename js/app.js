@@ -366,7 +366,12 @@
     return '<div class="sec" id="a-form">' +
       '<h2 class="sec-title">' + monthKo(month) + (type === '제외' ? ' 제외 신청' : ' 신규 신청') + (S.resubmit ? ' <span class="pill wait">보완 재제출 · ' + esc(S.resubmit.id) + '</span>' : '') + (forManager ? ' <span class="helper">(산하 대리)</span>' : (isManager() ? ' <span class="helper">(본인)</span>' : '')) + '</h2>' +
       '<p class="sec-desc">' + (type === '제외' ? '처리되면 다음 달부터 배정에서 빠집니다. 이미 받은 이번 달 배정분 피드백은 제출해야 합니다.' : '신청서 양식을 받아 작성한 뒤 촬영하거나 파일로 올립니다.') + '</p>' +
-      (forManager ? '<div class="field"><label for="a-who">대상 (하위 직책 계정) <span class="req">*</span></label><select id="a-who">' + people.map(function (u) { return '<option value="' + esc(u.no) + '">' + esc(u.name + ' · ' + (u.br || u.unit || u.hq)) + '</option>'; }).join('') + '</select></div>' : '') +
+      (forManager ? '<div class="field"><label for="a-who">대상 (하위 직책 계정) <span class="req">*</span></label><select id="a-who">' + people.map(function (u) { return '<option value="' + esc(u.no) + '">' + esc(u.name + ' · ' + (u.br || u.unit || u.hq)) + '</option>'; }).join('') + (type !== '제외' && !S.resubmit ? '<option value="__new__"' + (people.length ? '' : ' selected') + '>사이트에 등록되지 않은 사용인 (직접 입력)</option>' : '') + '</select></div>' +
+        (type !== '제외' && !S.resubmit ? '<div class="note" id="a-newbox" style="display:' + (people.length ? 'none' : 'block') + '"><b>등록되지 않은 사용인 직접 입력</b><div class="helper">현재 사이트에 없는 사용인도 대신 신청할 수 있습니다. 신청본부는 내 본부로 접수되고, 접수완료로 확정되기 전에는 로그인되지 않습니다. 휴대폰번호는 <b>사용인 본인 번호</b>를 적어 주세요. 배정 후 그 사람이 로그인할 때 쓰입니다.</div>' +
+          '<div class="fields"><div class="row3"><div class="field"><label for="a-nno">GP 사용인번호 (숫자 6자리) <span class="req">*</span></label><input id="a-nno" inputmode="numeric" maxlength="6" autocomplete="off"></div>' +
+          '<div class="field"><label for="a-nname">이름 <span class="req">*</span></label><input id="a-nname" maxlength="30" autocomplete="off"></div>' +
+          '<div class="field"><label for="a-nphone">사용인 본인 휴대폰번호 <span class="req">*</span></label><input id="a-nphone" inputmode="tel" maxlength="13" autocomplete="off" placeholder="010-0000-0000"></div></div>' +
+          '<div class="field"><label for="a-nbr">지점 (선택)</label><input id="a-nbr" maxlength="30" autocomplete="off"></div></div></div>' : '') : '') +
       '<div class="stepcard"><div class="sc-head"><div class="sc-no">1</div><div><div class="sc-title">신청서 양식 받기</div></div></div>' +
       '<div class="btn-row">' + (formUrl ? '<a class="btn-ghost" href="' + esc(formUrl) + '" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none">신청서 양식 열기</a>' +
         (formDl ? '<a class="btn-ghost" href="' + esc(formDl) + '" rel="noopener" style="flex:1;text-align:center;text-decoration:none">⬇ PDF 다운로드</a>' : '') :'<span class="helper">양식 파일이 아직 등록되지 않았습니다. RP영업지원팀 안다솜 과장에게 받은 양식을 사용해 주세요.</span>') + '</div></div>' +
@@ -555,8 +560,8 @@
       '<div class="kpi warn"><span class="kpi-label">제외 신청</span><span class="kpi-value mono">' + cnt.ex + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">진행 중</span><span class="kpi-value mono">' + cnt.ing + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">접수완료</span><span class="kpi-value mono">' + cnt.done + '<small>건</small></span></div></div>' +
-      '<div class="btn-row"><button class="btn" type="button" data-open="신규"' + (users.length ? '' : ' data-empty="1"') + '>산하 대리 신규 신청</button><button class="btn-ghost" type="button" data-open="제외"' + (users.length ? '' : ' data-empty="1"') + '>산하 대리 제외 신청</button></div>' +
-      '<p class="helper">대리 신청 대상은 내 범위의 하위 직책 계정입니다' + (users.length ? '' : ' (지금 범위에 대상이 없습니다)') + '. 산하 표에는 이번 달 신청·계속·배정 기록이 있는 사람만 나옵니다.</p>' + '</div>';
+      '<div class="btn-row"><button class="btn" type="button" data-open="신규">산하 대리 신규 신청</button><button class="btn-ghost" type="button" data-open="제외"' + (users.length ? '' : ' data-empty="1"') + '>산하 대리 제외 신청</button></div>' +
+      '<p class="helper">대리 신청 대상은 내 범위의 하위 직책 계정이거나, 사이트에 등록되지 않은 사용인(신규 신청에서 직접 입력)입니다' + (users.length ? '' : ' (지금 범위에 등록된 대상이 없습니다)') + '. 산하 표에는 이번 달 신청·계속·배정 기록이 있는 사람만 나옵니다.</p>' + '</div>';
     if (S.applyFormType) html += applyFormHtml(S.applyFormType, users);
     html += '<div class="table-wrap"><table><thead><tr><th>사용인</th><th>구분</th><th>접수일</th><th>희망지역</th><th>진행상태</th><th>사유 · 메모</th><th></th></tr></thead><tbody>';
     if (!rows.length) html += '<tr><td colspan="7" class="dash">이번 달 신청·계속·배정 기록이 있는 산하 사람이 없습니다.</td></tr>';
@@ -578,13 +583,15 @@
   function bindApplyForm(data) {
     var el = $('apply');
     el.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () {
-      if (b.dataset.empty) { toast('내 범위에 대리 신청할 하위 직책 계정이 없습니다. 사이트 계정·권한 명단에 등록된 하위 직책 계정이 있어야 합니다.', 'stop'); return; }
+      if (b.dataset.empty) { toast('제외 신청은 사이트에 등록된 하위 직책 계정만 가능합니다. 등록되지 않은 사용인은 「산하 대리 신규 신청」에서 직접 입력해 신청해 주세요.', 'stop'); return; }
       S.applyFormType = b.dataset.open; S.applySelf = b.dataset.self === '1'; S.pendingFile = null; S.resubmit = null; renderApply().then(function () { var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }); });
     el.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', function () { cancelApplication(b.dataset.cancel); }); });
     el.querySelectorAll('[data-reopen]').forEach(function (b) { b.addEventListener('click', function () {
       S.applyFormType = b.dataset.rtype || '신규'; S.pendingFile = null; S.resubmit = { id: b.dataset.reopen, no: b.dataset.rno }; S.applySelf = String(b.dataset.rno) === String(S.me.no);
       renderApply().then(function () { var w = $('a-who'); if (w && S.resubmit) w.value = S.resubmit.no; var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     }); });
+    var who = $('a-who'), nbox = $('a-newbox');
+    if (who && nbox) who.addEventListener('change', function () { nbox.style.display = who.value === '__new__' ? 'block' : 'none'; });
     var close = $('a-close'); if (close) close.addEventListener('click', function () { S.applyFormType = null; S.pendingFile = null; S.resubmit = null; renderApply(); });
     var cam = $('a-cam'), fl = $('a-file');
     if (cam) cam.addEventListener('click', function () { $('cam-input').value = ''; $('cam-input').click(); });
@@ -624,7 +631,16 @@
     if (!S.pendingFile) { toast('신청서 파일을 먼저 촬영하거나 첨부해 주세요.', 'stop'); return; }
     var payload = { type: type, memo: (type === '제외' && $('a-memo')) ? $('a-memo').value.trim() : '' };
     if (S.resubmit) payload.app_id = S.resubmit.id;
-    if (isManager()) { if (S.applySelf) payload.self = true; else payload.target_no = S.resubmit ? S.resubmit.no : $('a-who').value; }
+    if (isManager()) {
+      if (S.applySelf) payload.self = true;
+      else if (!S.resubmit && $('a-who') && $('a-who').value === '__new__') {
+        var nt = { no: $('a-nno').value.trim(), name: $('a-nname').value.trim(), phone: $('a-nphone').value.trim(), br: $('a-nbr').value.trim() };
+        if (!/^\d{6}$/.test(nt.no)) { toast('GP 사용인번호는 숫자 6자리로 입력해 주세요.', 'stop'); return; }
+        if (!nt.name) { toast('이름을 입력해 주세요.', 'stop'); return; }
+        if (nt.phone.replace(/\D/g, '').length < 9) { toast('사용인 본인 휴대폰번호를 입력해 주세요. (배정 후 그 사람의 로그인에 쓰입니다)', 'stop'); return; }
+        payload.new_target = nt;
+      } else payload.target_no = S.resubmit ? S.resubmit.no : $('a-who').value;
+    }
     if (type !== '제외') {
       var regions = [$('a-r1').value, $('a-r2').value, $('a-r3').value].map(function (v) { return (v || '').trim(); }).filter(Boolean);
       if (!regions.length) { toast('희망지역 1순위를 선택해 주세요.', 'stop'); return; }
@@ -632,7 +648,7 @@
       if (dup.length) { toast('같은 지역을 두 번 선택했습니다: ' + dup[0], 'stop'); return; }
       payload.regions = regions;
       try {
-        var pc2 = await call('apply.precheck', { target_no: payload.target_no || '', self: !!payload.self, app_id: payload.app_id || '' });
+        var pc2 = await call('apply.precheck', { target_no: payload.target_no || '', new_target: payload.new_target || null, self: !!payload.self, app_id: payload.app_id || '' });
         if (pc2 && pc2.state !== 'ok' && !window.confirm(toAlertText(pc2))) return;
       } catch (e) { /* 사전 확인 실패는 제출을 막지 않음 (서버가 사유를 기재) */ }
       if (!(await confirmNotices())) return;
