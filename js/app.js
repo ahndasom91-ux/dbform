@@ -527,8 +527,16 @@
       A.apps = r[0].applications; A.month = r[0].month; A.toByHq = r[0].to_by_hq || {}; A.mgrs = r[0].managers_by_hq || {}; A.cfg = r[1].config; A.cont = r[0].cont || {};
     } catch (e) { el.innerHTML = errorHtml(e); return; }
     el.innerHTML = inboxHtml() + '<div id="apply-checks"></div>';
-    var busy = false;
-    bindInbox(el, async function (fn, okMsg) { if (busy) return; busy = true; try { await fn(); if (okMsg) toast(okMsg, 'ok'); await renderInbox(); } catch (e) { toast(e.message, 'stop'); } finally { busy = false; } });
+    bindInbox(el, runInboxAction);
+  }
+  /* 접수함 처리는 차례대로 실행한다. 예전에는 처리 중에 들어온 동작을 버려서, 사유 칸 저장(칸을 벗어날 때 자동 저장) 직후
+     고른 「보완」 등이 서버에 가지 않고 사라졌다. 화면이 다시 그려진 뒤에도 같은 줄을 쓰도록 모듈 수준에 둔다. */
+  var inboxQueue = Promise.resolve();
+  function runInboxAction(fn, okMsg) {
+    inboxQueue = inboxQueue.then(async function () {
+      try { await fn(); if (okMsg) toast(okMsg, 'ok'); await renderInbox(); } catch (e) { toast(e.message, 'stop'); }
+    });
+    return inboxQueue;
   }
 
   /* 접수함 바인딩 — 신청 탭(관리자) 에서 사용. run(fn, okMsg) 는 처리 후 화면을 다시 그린다. */
@@ -586,7 +594,8 @@
     el.querySelectorAll('select[data-app]').forEach(function (s) { s.addEventListener('change', function () { var a = A.apps[+s.dataset.app]; var inp = el.querySelector('input[data-reason="' + s.dataset.app + '"]'), rs = inp.value.trim();
       if (s.value === '보완' && !rs) { toast('보완 처리에는 사유를 입력해 주세요. 사유 칸에 적은 뒤 다시 선택하세요.', 'stop'); s.value = a.status; inp.focus(); return; }
       if (!confirmConfirm([a.id], s.value)) { s.value = a.status; return; }
-      run(async function () { await call('admin.setStatus', { ids: [a.id], status: s.value, reason: rs }); }, a.id + ' → ' + s.value); }); });
+      var st = s.value;   // 차례를 기다리는 동안 화면이 다시 그려져도 고른 값을 그대로 보낸다
+      run(async function () { await call('admin.setStatus', { ids: [a.id], status: st, reason: rs }); }, a.id + ' → ' + st); }); });
     el.querySelectorAll('input[data-reason]').forEach(function (i) { i.addEventListener('change', function () { var a = A.apps[+i.dataset.reason]; run(async function () { await call('admin.setStatus', { ids: [a.id], status: a.status, reason: i.value.trim() }); }, '사유를 저장했습니다.'); }); });
     $('b-sample').addEventListener('click', function () {
       try {
