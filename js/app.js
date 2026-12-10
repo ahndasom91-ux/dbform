@@ -770,34 +770,77 @@
   }
 
   /* ───────── 2. 현황 ───────── */
+  /* 현황 탭 — 관리자는 본부·상태 선택과 검색으로 거를 수 있다(화면 안에서만, 서버 재호출 없음). 숫자 카드도 거른 대상 기준으로 다시 센다. 조건은 S.boardF */
+  function boardState(r) { return r.alloc ? r.alloc.status : (r.applied ? '접수' : '미신청'); }
+  var BOARD_ST = [['배정', '배정'], ['미배정', '미배정'], ['보류', '보류'], ['접수', '접수(배정 전)'], ['미신청', '미신청']];
+  function boardFindHtml(rows) {
+    var f = S.boardF || {}, hqCnt = {}, stCnt = {};
+    rows.forEach(function (r) { var hq = r.user.hq || '(본부 없음)'; hqCnt[hq] = (hqCnt[hq] || 0) + 1; var st = boardState(r); stCnt[st] = (stCnt[st] || 0) + 1; });
+    function opts(list, cur) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + ((cur || '') === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
+    var hqs = [['', '본부 전체 (' + Object.keys(hqCnt).length + '개)']].concat(Object.keys(hqCnt).sort().map(function (h) { return [h, h + ' (' + hqCnt[h] + ')']; }));
+    var sts = [['', '상태 전체']].concat(BOARD_ST.filter(function (o) { return stCnt[o[0]]; }).map(function (o) { return [o[0], o[1] + ' (' + stCnt[o[0]] + ')']; }));
+    return '<div class="bulkbar findbar" style="margin:0 0 10px"><b>찾기</b>' +
+      '<input id="bd-q" type="search" placeholder="이름 · 사용인번호 · 사업단 · 지점" value="' + esc(f.q || '') + '" style="flex:1;min-width:180px" autocomplete="off">' +
+      '<select id="bd-hq" title="본부">' + opts(hqs, f.hq) + '</select><select id="bd-st" title="상태">' + opts(sts, f.st) + '</select>' +
+      '<span class="helper" id="bd-shown"></span><button class="btn-ghost btn-sm" type="button" id="bd-reset">초기화</button></div>';
+  }
+  function boardMatch(r, f) {
+    if (f.hq && (r.user.hq || '(본부 없음)') !== f.hq) return false;
+    if (f.st && boardState(r) !== f.st) return false;
+    var q = String(f.q || '').toLowerCase().replace(/\s+/g, '');
+    if (!q) return true;
+    var u = r.user;
+    return [u.name, u.no, u.hq, u.unit, u.br].join(' ').toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0;
+  }
+  function boardKpiHtml(rows) {
+    var k = { applied: 0, assigned: 0, un: 0, hold: 0, fbTotal: 0, fbFilled: 0 };
+    rows.forEach(function (r) { if (r.applied) k.applied++; if (r.alloc) { if (r.alloc.status === '배정') k.assigned++; else if (r.alloc.status === '미배정') k.un++; else k.hold++; } if (r.feedback) { k.fbTotal += r.feedback.total; k.fbFilled += r.feedback.filled; } });
+    var pct = k.fbTotal ? Math.round(k.fbFilled / k.fbTotal * 100) : 0;
+    return '<div class="kpis"><div class="kpi accent"><span class="kpi-label">신청</span><span class="kpi-value mono">' + k.applied + '<small>명</small></span></div>' +
+      '<div class="kpi"><span class="kpi-label">배정</span><span class="kpi-value mono">' + k.assigned + '<small>명</small></span></div>' +
+      '<div class="kpi warn"><span class="kpi-label">미배정</span><span class="kpi-value mono">' + k.un + '<small>명</small></span></div>' +
+      '<div class="kpi"><span class="kpi-label">보류</span><span class="kpi-value mono">' + k.hold + '<small>명</small></span></div></div>' +
+      '<div><div class="meter-head"><b>피드백 기재율</b><span class="val"><strong>' + pct + '%</strong> · 배정 ' + k.fbTotal + '건 중 ' + k.fbFilled + '건</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div>';
+  }
+  function boardRowHtml(r) {
+    var u = r.user, al = r.alloc, fb = r.feedback;
+    var org = isAdmin() ? [u.hq, u.unit, u.br].filter(Boolean).join(' · ') : (u.br || u.unit || u.hq);
+    var h = '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub mono">' + esc(u.no) + ' · ' + esc(org) + '</span></td>';
+    if (!al) return h + '<td>' + pillOf(r.applied ? '접수' : '미신청') + '</td><td class="num dash">—</td><td class="num dash">—</td><td class="dash">—</td></tr>';
+    return h + '<td>' + pillOf(al.status) + '</td><td class="num mono">' + (al.count || '<span class="dash">—</span>') + '</td>' +
+      '<td class="num mono">' + (fb ? fb.filled + '/' + fb.total : '<span class="dash">—</span>') + '</td>' +
+      '<td class="why">' + (al.reason ? esc(al.reason) : '<span class="dash">—</span>') + '</td></tr>';
+  }
   async function renderBoard() {
     var el = $('board');
     el.innerHTML = loadingHtml();
     var data;
     try { data = await call('alloc.list'); } catch (e) { el.innerHTML = errorHtml(e); return; }
-    var k = { applied: 0, assigned: 0, un: 0, hold: 0, fbTotal: 0, fbFilled: 0 };
-    data.rows.forEach(function (r) { if (r.applied) k.applied++; if (r.alloc) { if (r.alloc.status === '배정') k.assigned++; else if (r.alloc.status === '미배정') k.un++; else k.hold++; } if (r.feedback) { k.fbTotal += r.feedback.total; k.fbFilled += r.feedback.filled; } });
-    var pct = k.fbTotal ? Math.round(k.fbFilled / k.fbTotal * 100) : 0;
-    var h = '<div class="sec"><h2 class="sec-title">' + esc(data.scope) + ' 사용 현황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 기준</p>' +
-      '<div class="kpis"><div class="kpi accent"><span class="kpi-label">신청</span><span class="kpi-value mono">' + k.applied + '<small>명</small></span></div>' +
-      '<div class="kpi"><span class="kpi-label">배정</span><span class="kpi-value mono">' + k.assigned + '<small>명</small></span></div>' +
-      '<div class="kpi warn"><span class="kpi-label">미배정</span><span class="kpi-value mono">' + k.un + '<small>명</small></span></div>' +
-      '<div class="kpi"><span class="kpi-label">보류</span><span class="kpi-value mono">' + k.hold + '<small>명</small></span></div></div>' +
-      '<div><div class="meter-head"><b>피드백 기재율</b><span class="val"><strong>' + pct + '%</strong> · 배정 ' + k.fbTotal + '건 중 ' + k.fbFilled + '건</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div></div>' +
+    var find = isAdmin() && data.rows.length > 0;
+    var h = '<div class="sec"><h2 class="sec-title">' + esc(data.scope) + ' 사용 현황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 기준<b id="bd-kpi-note"></b></p><div id="bd-kpi"></div></div>' +
       (isManager() && !isAdmin() ? '<hr class="rule"><div class="sec"><h2 class="sec-title">내 배정 현황 <span class="helper">본인</span></h2>' + (data.mine ? '<p class="sec-desc">' + pillOf(data.mine.alloc ? data.mine.alloc.status : '접수') + (data.mine.alloc && data.mine.alloc.count ? ' · ' + data.mine.alloc.count + '건' : '') + (data.mine.alloc && data.mine.alloc.reason ? ' · ' + esc(data.mine.alloc.reason) : '') + '</p>' : '<p class="sec-desc">본인 신청·배정 기록이 없습니다. 관리 역할만으로는 배정 대상이 아닙니다.</p>') + '</div>' : '') +
-      '<hr class="rule"><div class="sec"><h2 class="sec-title">' + (isManager() ? '산하 배정 대상자' : '내 배정 현황') + '</h2>' +
-      '<div class="table-wrap"><table><thead><tr><th>대상자</th><th>상태</th><th style="text-align:right">배정</th><th style="text-align:right">피드백</th><th>비고</th></tr></thead><tbody>';
-    if (!data.rows.length) h += '<tr><td colspan="5" class="dash">' + (isManager() ? '이번 달 신청·계속·배정 기록이 있는 산하 사람이 없습니다.' : '표시할 사용인이 없습니다.') + '</td></tr>';
-    data.rows.forEach(function (r) {
-      var u = r.user, al = r.alloc, fb = r.feedback;
-      h += '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub mono">' + esc(u.no) + ' · ' + esc(u.br || u.unit || u.hq) + '</span></td>';
-      if (!al) { h += '<td>' + pillOf(r.applied ? '접수' : '미신청') + '</td><td class="num dash">—</td><td class="num dash">—</td><td class="dash">—</td></tr>'; return; }
-      h += '<td>' + pillOf(al.status) + '</td><td class="num mono">' + (al.count || '<span class="dash">—</span>') + '</td>' +
-        '<td class="num mono">' + (fb ? fb.filled + '/' + fb.total : '<span class="dash">—</span>') + '</td>' +
-        '<td class="why">' + (al.reason ? esc(al.reason) : '<span class="dash">—</span>') + '</td></tr>';
-    });
-    h += '</tbody></table></div><p class="helper">미배정·보류 사유는 배정 담당자가 입력한 내용이 그대로 표시됩니다. 고객 계약정보는 이 사이트에 저장되지 않으며 건수만 보입니다.</p></div>';
+      '<hr class="rule"><div class="sec"><h2 class="sec-title">' + (isManager() ? '산하 배정 대상자' : '내 배정 현황') + '</h2>' + (find ? boardFindHtml(data.rows) : '') +
+      '<div class="table-wrap"><table><thead><tr><th>대상자</th><th>상태</th><th style="text-align:right">배정</th><th style="text-align:right">피드백</th><th>비고</th></tr></thead><tbody id="bd-body"></tbody></table></div>' +
+      '<p class="helper">미배정·보류 사유는 배정 담당자가 입력한 내용이 그대로 표시됩니다. 고객 계약정보는 이 사이트에 저장되지 않으며 건수만 보입니다.</p></div>';
     el.innerHTML = h;
+    function paint() {
+      var f = find ? { q: $('bd-q').value.trim(), hq: $('bd-hq').value, st: $('bd-st').value } : {};
+      if (find) S.boardF = f;
+      var on = !!(f.q || f.hq || f.st);
+      var rows = data.rows.filter(function (r) { return boardMatch(r, f); });
+      $('bd-kpi').innerHTML = boardKpiHtml(rows);
+      $('bd-kpi-note').textContent = on ? ' · ' + [f.hq, f.st ? (BOARD_ST.filter(function (o) { return o[0] === f.st; })[0] || [0, f.st])[1] : '', f.q ? '"' + f.q + '"' : ''].filter(Boolean).join(' · ') + ' 기준' : '';
+      $('bd-body').innerHTML = rows.length ? rows.map(boardRowHtml).join('') :
+        '<tr><td colspan="5" class="dash">' + (data.rows.length ? '조건에 맞는 대상자가 없습니다.' : (isManager() ? '이번 달 신청·계속·배정 기록이 있는 산하 사람이 없습니다.' : '표시할 사용인이 없습니다.')) + '</td></tr>';
+      if (find) $('bd-shown').textContent = on ? '표시 ' + rows.length + ' / 전체 ' + data.rows.length + '명' : '전체 ' + data.rows.length + '명';
+    }
+    if (find) {
+      $('bd-q').addEventListener('input', paint);
+      $('bd-hq').addEventListener('change', paint);
+      $('bd-st').addEventListener('change', paint);
+      $('bd-reset').addEventListener('click', function () { $('bd-q').value = ''; $('bd-hq').value = ''; $('bd-st').value = ''; paint(); $('bd-q').focus(); });
+    }
+    paint();
   }
 
   /* ───────── 3. 배정·피드백 ───────── */
