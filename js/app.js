@@ -344,7 +344,7 @@
   });
 
   function enterMain(boot) {
-    S.boot = boot; S.me = boot.me; S.applyFormType = null; S.pendingFile = null; S.fbValidation = null; S.statMonth = boot.month;
+    S.boot = boot; S.me = boot.me; S.bulk = null; S.applyFormType = null; S.pendingFile = null; S.fbValidation = null; S.statMonth = boot.month;
     $('login-view').hidden = true; $('main-view').hidden = false;
     $('w-name').textContent = S.me.name; $('w-role').textContent = S.me.role; $('w-scope').textContent = '열람 범위 · ' + boot.scope;
     $('m-sub').textContent = monthKo(boot.month) + ' 배정분';
@@ -354,7 +354,7 @@
   function logout() {
     var t = DB.token(); DB.setToken('');
     if (t) DB.api('auth.logout', { token: t }).catch(function () {});
-    S.me = null; S.boot = null;
+    S.me = null; S.boot = null; S.bulk = null;
     $('main-view').hidden = true; $('login-view').hidden = false;
   }
   $('w-out').addEventListener('click', logout);
@@ -394,7 +394,7 @@
       '<dl class="kv"><div class="kv-row"><dt>접수번호</dt><dd class="mono">' + esc(a.id) + '</dd></div>' +
       '<div class="kv-row"><dt>접수일</dt><dd class="mono">' + esc(a.date) + (a.by ? ' <span class="helper">· 대리 신청: ' + esc(a.by) + '</span>' : '') + '</dd></div>' +
       (a.type === '제외' ? '<div class="kv-row"><dt>적용</dt><dd>다음 달부터 배정 중단</dd></div>' : '<div class="kv-row"><dt>희망지역</dt><dd>' + esc(String(a.regions).split(',').map(function (r, i) { return (i + 1) + '순위 ' + r.trim(); }).join(' · ')) + ' · 배정수량 ' + a.qty + '건</dd></div>') +
-      (a.type === '계속' ? '<div class="kv-row"><dt>신청서</dt><dd>계속 사용 (신청서 불필요 · 전월 배정·피드백 완료로 자동 등록)</dd></div>' : '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + esc(a.file) + '</dd></div>') +
+      (a.type === '계속' ? '<div class="kv-row"><dt>신청서</dt><dd>계속 사용 (신청서 불필요 · 전월 배정·피드백 완료로 자동 등록)</dd></div>' : '<div class="kv-row"><dt>신청서</dt><dd class="mono">' + (a.file ? esc(a.file) : '없음 (관리자 직접 입력)') + '</dd></div>') +
       (a.to_in === 'TO밖' ? '<div class="kv-row"><dt>TO</dt><dd style="color:var(--stop)">본부 TO 대기 (순번 ' + esc(a.to_rank) + ')</dd></div>' : '') +
       (allocLabel(a) ? '<div class="kv-row"><dt>배정 결과</dt><dd>' + esc(allocLabel(a)) + '</dd></div>' : '') + '</dl>' +
       (a.reason ? '<div class="reason"><b>' + (a.status === '반려' ? '반려 사유' : (a.status === '보완' ? '보완 요청 사유' : '처리 메모')) + '</b><br>' + esc(a.reason) + '</div>' : '') +
@@ -512,7 +512,7 @@
     else h += '<tr id="b-none" hidden><td colspan="9" class="dash">조건에 맞는 신청이 없습니다.</td></tr>';
     A.apps.forEach(function (a, i) {
       h += '<tr data-row="' + i + '"><td><input type="checkbox" data-sel="' + i + '"></td><td class="mono">' + esc(a.no) + (a.resend ? '<span class="cell-sub" style="color:var(--warn)">재발송 요청</span>' : '') + '</td><td class="name">' + esc(a.name) + (a.type === '제외' ? ' ' + pillOf('제외 신청') : (a.type === '계속' ? ' <span class="pill ok">계속</span>' : '')) + '<span class="cell-sub">신청 ' + esc(a.hq) + (a.by ? ' · 대리 ' + esc(a.by) : '') + (function () { var t = A.toByHq && A.toByHq[a.to_hq || a.hq]; return t ? ' · ' + ((a.to_hq || a.hq) !== a.hq ? 'TO본부 <b>' + esc(a.to_hq) + '</b> ' : '') + '<span style="color:' + (t.state !== 'ok' ? 'var(--stop)' : 'var(--sub)') + '">TO 계속 ' + (t.continuing || 0) + ' · 확정 ' + t.confirmed + ' · 대기 ' + t.waiting + ' / ' + t.limit + '</span>' + (t.reviewed === false ? ' <span class="pill neutral">검토 전</span>' : '') : ''; })() + (a.to_in ? '<br>TO 순번 ' + esc(a.to_rank) + (A.toByHq && A.toByHq[a.to_hq || a.hq] ? ' / ' + A.toByHq[a.to_hq || a.hq].limit : '') + (a.to_in === 'TO밖' ? ' <span class="pill stop">TO 밖</span>' : '') : '') + '</span>' + orgCellLine(a) + '</td><td>' + (a.org === '확인' || a.org === '본부불일치' ? mgrCell(a.mhq, a.munit, a.mbr) : mgrCell(a.hq, '', '')) + '</td><td>' + regionsCell(a, true) + '</td>' +
-        (a.type === '계속' ? '<td class="dash">—</td>' : '<td><a class="link thumb-hover" data-thumb="' + esc((String(a.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(a.file_url) + '" target="_blank" rel="noopener">열기</a></td>') +
+        (a.type === '계속' ? '<td class="dash">—</td>' : (!a.file_url ? '<td class="dash">없음</td>' : '<td><a class="link thumb-hover" data-thumb="' + esc((String(a.file_url || '').match(/\/d\/([^\/]+)/) || [])[1] || '') + '" href="' + esc(a.file_url) + '" target="_blank" rel="noopener">열기</a></td>')) +
         '<td><select data-app="' + i + '">' + STATUS_ALL.map(function (s) { return '<option' + (s === a.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' + (allocLabel(a) ? '<span class="cell-sub">' + esc(allocLabel(a)) + '</span>' : '') + (a.by_proc === '자동(계속)' ? '<span class="cell-sub">처리자 자동(계속)</span>' : '') + '</td>' +
         '<td><input data-reason="' + i + '" value="' + esc(a.reason) + '" placeholder="사유 · 메모" style="min-width:160px"></td><td class="mono" style="white-space:nowrap">' + esc(a.id) + '</td></tr>';
     });
@@ -526,7 +526,8 @@
       var r = await Promise.all([call('admin.applications'), call('admin.config')]);
       A.apps = r[0].applications; A.month = r[0].month; A.toByHq = r[0].to_by_hq || {}; A.mgrs = r[0].managers_by_hq || {}; A.cfg = r[1].config; A.cont = r[0].cont || {};
     } catch (e) { el.innerHTML = errorHtml(e); return; }
-    el.innerHTML = inboxHtml() + '<div id="apply-checks"></div>';
+    el.innerHTML = bulkSecHtml('admin') + inboxHtml() + '<div id="apply-checks"></div>';
+    bindBulk($('bulk-sec'));
     bindInbox(el, runInboxAction);
   }
   /* 접수함 처리는 차례대로 실행한다. 예전에는 처리 중에 들어온 동작을 버려서, 사유 칸 저장(칸을 벗어날 때 자동 저장) 직후
@@ -596,7 +597,9 @@
       if (!confirmConfirm([a.id], s.value)) { s.value = a.status; return; }
       var st = s.value;   // 차례를 기다리는 동안 화면이 다시 그려져도 고른 값을 그대로 보낸다
       run(async function () { await call('admin.setStatus', { ids: [a.id], status: st, reason: rs }); }, a.id + ' → ' + st); }); });
-    el.querySelectorAll('input[data-reason]').forEach(function (i) { i.addEventListener('change', function () { var a = A.apps[+i.dataset.reason]; run(async function () { await call('admin.setStatus', { ids: [a.id], status: a.status, reason: i.value.trim() }); }, '사유를 저장했습니다.'); }); });
+    el.querySelectorAll('input[data-reason]').forEach(function (i) { i.addEventListener('change', function () { var id = A.apps[+i.dataset.reason].id, rs = i.value.trim();
+      /* 상태는 이벤트 시점이 아니라 차례가 와서 실행되는 시점의 A.apps 에서 같은 접수번호로 찾는다 (앞선 상태 변경·화면 갱신 뒤의 최신 값) */
+      run(async function () { var cur = A.apps.filter(function (x) { return x.id === id; })[0]; if (!cur) throw new Error('신청 ' + id + ' 을(를) 찾을 수 없어 사유를 저장하지 못했습니다. 화면을 새로고침해 주세요.'); await call('admin.setStatus', { ids: [id], status: cur.status, reason: rs }); }, '사유를 저장했습니다.'); }); });
     $('b-sample').addEventListener('click', function () {
       try {
         var aoa = [['사용인번호', '배정건수', '상태', '미배정사유', '배정월']];
@@ -606,6 +609,248 @@
       } catch (e) { toast('파일 저장에 실패했습니다.', 'stop'); }
     });
     el.querySelectorAll('[data-up]').forEach(function (b) { b.addEventListener('click', function () { $('adm-input').dataset.kind = b.dataset.up; $('adm-input').value = ''; $('adm-input').click(); }); });
+  }
+
+  /* ───────── 일괄(여러 줄) 입력: 관리자 직접 입력 · 관리직 여러 명 대리 신청 ─────────
+     표 상태는 S.bulk 에만 두고 화면은 항상 거기서 다시 그린다(탭 이동·접수함 새로고침에도 입력 유지). 실행 로직은 DB.bulk* (api.js). */
+  var BULK_MAX = 50;
+  function bulkRegions() { return (S.boot && S.boot.config && S.boot.config.regions && S.boot.config.regions.length) ? S.boot.config.regions : REGIONS; }
+  function bulkNewRow(prev) {
+    S.bulk.seq++;
+    return { key: 'b' + S.bulk.seq, no: '', name: '', hq: prev && S.bulk.mode === 'admin' ? prev.hq : '', br: '', phone: '', r1: '', r2: '', r3: '', file: null, status: 'idle', msg: '', id: '', result: null };
+  }
+  function bulkEnsure() {
+    var mode = isAdmin() ? 'admin' : 'manager';
+    if (!S.bulk || S.bulk.mode !== mode) {
+      S.bulk = { mode: mode, open: false, rows: [], running: false, stop: false, seq: 0, summary: null, fileKey: null, busy: false, runTotal: 0, runDone: 0, cur: '' };
+      for (var i = 0; i < 3; i++) S.bulk.rows.push(bulkNewRow());
+    }
+    return S.bulk;
+  }
+  function bulkRowEmpty(r) { return !(String(r.no).trim() || String(r.name).trim() || String(r.hq).trim() || String(r.br).trim() || String(r.phone).trim() || r.r1 || r.r2 || r.r3 || r.file); }
+  function bulkPending() { return S.bulk.rows.filter(function (r) { return !bulkRowEmpty(r) && r.status !== 'ok' && r.status !== 'dup'; }).length; }
+  function bulkProcessed() { return S.bulk.rows.some(function (r) { return ['ok', 'dup', 'fail', 'unknown'].indexOf(r.status) >= 0; }); }
+  function bulkRow(key) { return S.bulk && S.bulk.rows.filter(function (r) { return r.key === key; })[0]; }
+  function bulkRegionSel(r, f, blank) {
+    var list = bulkRegions();
+    return '<select data-bk="' + r.key + '" data-f="' + f + '"' + bulkLockAttr(r) + '><option value="">' + (blank ? '없음' : '선택') + '</option>' +
+      list.map(function (x) { return '<option' + (r[f] === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>';
+  }
+  function bulkLocked(r) { return S.bulk.running || r.status === 'ok' || r.status === 'sending'; }
+  function bulkLockAttr(r) { return bulkLocked(r) ? ' disabled' : ''; }
+  function bulkFileHtml(r) {
+    if (r.file) return '<span class="bk-fn">' + esc(r.file.name) + ' · ' + esc(fmtBytes(r.file.size)) + '</span> <button class="btn-ghost btn-sm" type="button" data-bk-act="rmfile" data-key="' + r.key + '" title="파일 빼기"' + bulkLockAttr(r) + '>✕</button>';
+    return '<button class="btn-ghost btn-sm" type="button" data-bk-act="pick" data-kind="cam" data-key="' + r.key + '" title="촬영"' + bulkLockAttr(r) + '>📷</button> ' +
+      '<button class="btn-ghost btn-sm" type="button" data-bk-act="pick" data-kind="file" data-key="' + r.key + '" title="파일 선택"' + bulkLockAttr(r) + '>📎</button>';
+  }
+  function bulkResultHtml(r) {
+    var res = r.result || {}, admin = S.bulk.mode === 'admin';
+    if (r.status === 'sending') return '<span class="bk-st sending">제출 중…</span>';
+    if (r.status === 'ok') {
+      if (admin) {
+        var sub = [];
+        if (res.reason) sub.push(res.reason);
+        (res.warnings || []).forEach(function (w) { sub.push(w); });
+        if (res.user === 'created') sub.push('사용인 신규 등록'); else if (res.activated) sub.push('계정 활성화');
+        return '<span class="bk-st ok">접수완료 · ' + esc(r.id) + (res.to_in === 'TO밖' ? ' · TO 밖' : '') + '</span>' + sub.map(function (x) { return '<span class="cell-sub">' + esc(x) + '</span>'; }).join('');
+      }
+      var why = res.application && res.application.reason;
+      return '<span class="bk-st ok">접수 · ' + esc(r.id) + '</span>' + (why ? '<span class="cell-sub">' + esc(why) + '</span>' : '');
+    }
+    if (r.status === 'dup') return '<span class="bk-st dup">이미 신청 있음 · ' + esc(r.id) + '</span><span class="cell-sub">' + esc(r.msg) + '</span>';
+    if (r.status === 'unknown') return '<span class="bk-st unknown">' + esc(r.msg) + '</span>';
+    if (r.status === 'fail' || r.status === 'invalid') return '<span class="bk-st fail">' + esc(r.msg) + '</span>';
+    return '';
+  }
+  function bulkRowHtml(r, i) {
+    var admin = S.bulk.mode === 'admin', lock = bulkLockAttr(r), L = function (f, extra) { return '<input data-bk="' + r.key + '" data-f="' + f + '" value="' + esc(r[f]) + '" autocomplete="off"' + (extra || '') + lock + '>'; };
+    var td = function (label, inner, cls) { return '<td data-label="' + label + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + inner + '</td>'; };
+    var h = '<tr class="bk-row st-' + r.status + '" data-bkey="' + r.key + '">' + td('#', String(i + 1), 'bk-n') +
+      td('GP 사용인번호', L('no', ' inputmode="numeric" maxlength="6" placeholder="6자리" style="width:66px"')) +
+      td('이름', L('name', ' maxlength="30" style="width:62px"'));
+    if (admin) h += td('본부', L('hq', ' maxlength="30" list="bulk-hq-list" placeholder="OO본부" style="width:92px"')) + td('지점', L('br', ' maxlength="30" style="width:62px"')) + td('휴대폰', L('phone', ' inputmode="tel" maxlength="13" placeholder="미등록 필수" title="사이트 미등록 사용인이면 필수" style="width:92px"'));
+    else h += td('휴대폰', L('phone', ' inputmode="tel" maxlength="13" placeholder="미등록 필수" title="사이트 미등록 사용인이면 필수" style="width:92px"')) + (S.me && S.me.role === '지점장' ? '' : td('지점', L('br', ' maxlength="30" style="width:62px"')));
+    var nCols = admin ? 10 : (S.me && S.me.role === '지점장' ? 7 : 8);
+    h += td('1순위', bulkRegionSel(r, 'r1', false)) + td('2순위', bulkRegionSel(r, 'r2', true)) + td('3순위', bulkRegionSel(r, 'r3', true)) +
+      '<td data-label="신청서' + (admin ? '(선택)' : '*') + '" id="bk-file-' + r.key + '">' + bulkFileHtml(r) + '</td>' +
+      '<td data-label="">' + (S.bulk.running ? '' : '<button class="btn-ghost btn-sm danger" type="button" data-bk-act="del" data-key="' + r.key + '" title="이 줄 빼기">삭제</button>') + '</td></tr>';
+    var rh = bulkResultHtml(r);
+    return h + '<tr class="bk-sub st-' + r.status + '" data-bsub="' + r.key + '"' + (rh ? '' : ' hidden') + '><td colspan="' + (nCols + 1) + '" class="bk-res" data-label="결과" id="bk-res-' + r.key + '">' + rh + '</td></tr>';
+  }
+  function bulkFormLinksHtml() {
+    var formUrl = S.boot.config.form_url, formId = (/\/d\/([^\/?#]+)/.exec(formUrl || '') || [])[1];
+    var formDl = formId ? 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(formId) : '';
+    return '<div class="btn-row">' + (formUrl ? '<a class="btn-ghost btn-sm" href="' + esc(formUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">신청서 양식 열기</a>' +
+      (formDl ? '<a class="btn-ghost btn-sm" href="' + esc(formDl) + '" rel="noopener" style="text-decoration:none">⬇ PDF 다운로드</a>' : '') : '<span class="helper">양식 파일이 아직 등록되지 않았습니다.</span>') + '</div>';
+  }
+  function bulkHeadHtml() {
+    var B = S.bulk, pend = bulkPending(), pct = B.runTotal ? Math.round(B.runDone / B.runTotal * 100) : 0;
+    return '<div class="bulk-head">' +
+      (B.running ? '<div class="bulk-progress"><div class="bulk-progress-bar" id="bulk-bar" style="width:' + pct + '%"></div></div>' +
+        '<div class="helper" id="bulk-prog-text">' + B.runDone + ' / ' + B.runTotal + (B.cur ? ' · ' + esc(B.cur) : '') + '</div>' : '') +
+      (B.summary ? '<div class="note ' + (B.summary.warn ? 'alert' : 'info') + '" id="bulk-summary">' + esc(B.summary.text) + '</div>' : '') +
+      '<div class="btn-row">' +
+      '<button class="btn" type="button" data-bulk-run id="bulk-run"' + (B.running || !pend ? ' disabled' : '') + '>' + (bulkProcessed() ? '남은 줄 제출 (' + pend + ')' : pend + '줄 제출') + '</button>' +
+      (B.running ? '<button class="btn-ghost" type="button" data-bk-act="stop" id="bulk-stop"' + (B.stop ? ' disabled' : '') + '>' + (B.stop ? '현재 줄이 끝나면 멈춥니다' : '중지') + '</button>' : '') +
+      '<button class="btn-ghost btn-sm" type="button" data-bk-act="add" id="bulk-add"' + (B.running || B.rows.length >= BULK_MAX ? ' disabled' : '') + '>줄 추가</button>' +
+      '<button class="btn-ghost btn-sm" type="button" data-bk-act="clear"' + (B.running ? ' disabled' : '') + '>입력 지우기</button>' +
+      '<button class="btn-ghost btn-sm" type="button" data-bk-act="close"' + (B.running ? ' disabled' : '') + ' style="margin-left:auto">닫기</button></div></div>';
+  }
+  function bulkSecHtml(mode) {
+    var B = bulkEnsure(), admin = mode === 'admin';
+    if (admin && !B.open) return '<div class="sec bulk-bar" id="bulk-sec"><span><b>관리자 직접 입력</b> — USER 시트에 직접 쓰지 말고 여기서 등록합니다</span><button class="btn-ghost btn-sm" type="button" data-bk-act="open">열기</button></div>';
+    var h = '<div class="sec bulk-sec" id="bulk-sec"><h2 class="sec-title">' + (admin ? '관리자 직접 입력' : '여러 명 한 번에 대리 신청') + ' <span class="helper">' + B.rows.length + '줄 / 최대 ' + BULK_MAX + '줄</span></h2>' +
+      '<p class="sec-desc">' + (admin
+        ? '한 줄에 한 명씩 입력합니다. 제출하면 바로 <b>접수완료</b>로 등록됩니다(로그인 가능 · TO 사용 · 배정 대상). 신청서 파일은 선택입니다. 접수 기간과 무관하게 등록됩니다.'
+        : '한 줄에 한 명씩 입력합니다. 사람마다 <b>신청서 파일이 필요</b>합니다. 사이트에 처음 등록되는 사용인은 본인 휴대폰번호가 필요합니다.') +
+      '<br>표 위에서부터 한 명씩 차례로 접수되며 이 순서가 TO 순번이 됩니다. 줄마다 결과가 표시되고, 실패한 줄만 고쳐 다시 제출할 수 있습니다. 제출 중에는 이 화면을 닫거나 다른 앱으로 오래 이동하지 마세요.</p>' +
+      (admin ? '' : bulkFormLinksHtml()) +
+      '<div class="table-wrap"><table class="bulk-table"><thead><tr><th>#</th><th>GP 사용인번호*</th><th>이름*</th>' +
+      (admin ? '<th>본부*</th><th>지점</th><th>휴대폰</th>' : '<th>휴대폰</th>' + (S.me && S.me.role === '지점장' ? '' : '<th>지점</th>')) +
+      '<th>1순위*</th><th>2순위</th><th>3순위</th><th>신청서' + (admin ? '(선택)' : '*') + '</th><th></th></tr></thead><tbody>' +
+      B.rows.map(bulkRowHtml).join('') + '</tbody></table></div>' +
+      (admin ? '<datalist id="bulk-hq-list">' + (P.hqs || []).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' : '') +
+      bulkHeadHtml() + '</div>';
+    return h;
+  }
+  /** 일괄 영역만 다시 그린다 (#bulk-sec 이 없으면 아무것도 하지 않음) */
+  function renderBulk() {
+    var sec = $('bulk-sec'); if (!sec || !S.bulk) return;
+    var tmp = document.createElement('div'); tmp.innerHTML = bulkSecHtml(S.bulk.mode);
+    var neu = tmp.firstElementChild; sec.replaceWith(neu);
+    bindBulk(neu);
+    if (S.bulk.mode === 'manager') gateButtons(neu, 'apply', '[data-bulk-run]');
+  }
+  /** 실행 중 한 줄의 결과·진행만 갱신 (입력 칸은 건드리지 않음) */
+  function paintBulk(row) {
+    var B = S.bulk; if (!B || !$('bulk-sec')) return;
+    if (row) {
+      bulkPaintRes(row);
+      if (row.status === 'sending') B.cur = row.name;
+      if (['ok', 'dup', 'fail', 'unknown'].indexOf(row.status) >= 0) B.runDone++;
+    }
+    var bar = $('bulk-bar'); if (bar) bar.style.width = (B.runTotal ? Math.round(B.runDone / B.runTotal * 100) : 0) + '%';
+    var tx = $('bulk-prog-text'); if (tx) tx.textContent = B.runDone + ' / ' + B.runTotal + (B.cur ? ' · ' + B.cur : '');
+  }
+  function bulkPaintRes(r) {
+    var td = $('bk-res-' + r.key); if (!td) return;
+    var html = bulkResultHtml(r); td.innerHTML = html;
+    var sub = td.parentNode; sub.className = 'bk-sub st-' + r.status; sub.hidden = !html;
+    var main = document.querySelector('#bulk-sec tr.bk-row[data-bkey="' + r.key + '"]'); if (main) main.className = 'bk-row st-' + r.status;
+  }
+  function bulkResetRow(r) { if (['fail', 'unknown', 'invalid', 'dup'].indexOf(r.status) >= 0) { r.status = 'idle'; r.msg = ''; r.id = ''; r.result = null; bulkPaintRes(r); } }
+  function onBulkInput(e) {
+    var t = e.target, B = S.bulk; if (!B || !t.dataset || !t.dataset.bk || B.running) return;
+    var r = bulkRow(t.dataset.bk), f = t.dataset.f; if (!r || !f) return;
+    var v = t.value;
+    if (f === 'no') { v = v.replace(/\D/g, '').slice(0, 6); if (t.value !== v) t.value = v; }
+    r[f] = v;
+    bulkResetRow(r);
+    var runBtn = $('bulk-run');   // 제출 버튼 문구(남은 줄 수)만 갱신
+    if (runBtn && !B.running) { var p = bulkPending(); runBtn.disabled = !p; runBtn.textContent = bulkProcessed() ? '남은 줄 제출 (' + p + ')' : p + '줄 제출'; gateButtons(runBtn.parentNode, 'apply', '[data-bulk-run]'); }
+  }
+  function bindBulk(sec) {
+    sec.addEventListener('input', onBulkInput); sec.addEventListener('change', onBulkInput);
+    sec.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-bk-act],[data-bulk-run]') : null; if (!b || b.disabled) return;
+      var B = S.bulk; if (!B) return;
+      if (b.hasAttribute('data-bulk-run')) { bulkSubmit(); return; }
+      var act = b.dataset.bkAct, key = b.dataset.key;
+      if (act === 'open') { B.open = true; renderBulk(); }
+      else if (act === 'close') { B.open = false; if (B.mode === 'manager') renderApply(); else renderBulk(); }
+      else if (act === 'add') { if (B.rows.length < BULK_MAX) { B.rows.push(bulkNewRow(B.rows[B.rows.length - 1])); renderBulk(); } }
+      else if (act === 'del') { if (B.running) return; B.rows = B.rows.filter(function (r) { return r.key !== key; }); if (!B.rows.length) B.rows.push(bulkNewRow()); renderBulk(); }
+      else if (act === 'clear') {
+        if (B.running) return;
+        if (B.rows.some(function (r) { return !bulkRowEmpty(r); }) && !window.confirm('입력한 내용을 모두 지울까요? (이미 접수된 줄은 지워도 접수가 취소되지 않습니다.)')) return;
+        B.rows = []; B.summary = null; for (var i = 0; i < 3; i++) B.rows.push(bulkNewRow()); renderBulk();
+      }
+      else if (act === 'stop') { B.stop = true; var sb = $('bulk-stop'); if (sb) { sb.disabled = true; sb.textContent = '현재 줄이 끝나면 멈춥니다'; } }
+      else if (act === 'pick') { B.fileKey = key; var inp = $(b.dataset.kind === 'cam' ? 'cam-input' : 'file-input'); inp.dataset.target = 'bulk'; inp.value = ''; inp.click(); }
+      else if (act === 'rmfile') { var r = bulkRow(key); if (r && !B.running) { r.file = null; bulkResetRow(r); var ft = $('bk-file-' + key); if (ft) ft.innerHTML = bulkFileHtml(r); } }
+    });
+  }
+  function onBulkFile(e) {
+    var f = e.target.files && e.target.files[0], B = S.bulk, r = B && bulkRow(B.fileKey);
+    if (!f || !r || B.running) return;
+    if (['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].indexOf(f.type) < 0) { toast('파일 형식이 맞지 않습니다. PDF 또는 JPG·PNG·WEBP 이미지만 올릴 수 있습니다.', 'stop'); return; }
+    var max = (S.boot.config.max_upload_mb || 10) * 1048576;
+    if (f.size > max) { toast('파일이 ' + S.boot.config.max_upload_mb + 'MB를 넘습니다. 해상도를 낮춰 다시 촬영해 주세요.', 'stop'); return; }
+    r.file = f; bulkResetRow(r);
+    var ft = $('bk-file-' + r.key); if (ft) ft.innerHTML = bulkFileHtml(r);
+  }
+  function bulkUnload(e) { var m = '제출 중입니다. 페이지를 닫으면 남은 줄은 제출되지 않습니다.'; e.preventDefault(); e.returnValue = m; return m; }
+  function bulkSummaryText(o) {
+    var t = '접수 ' + o.ok + ' · 이미 신청 ' + o.dup + ' · 실패 ' + o.fail + ' · 확인 필요 ' + o.unknown + ' · 미처리 ' + o.left;
+    if (o.stopped === 'network') t += ' — 응답이 없어 멈췄습니다. 목록에서 접수 여부를 확인한 뒤 「남은 줄 제출」을 누르세요.';
+    else if (o.stopped === 'user') t += ' — 중지했습니다.';
+    else if (o.stopped === 'auth') t += ' — 로그인이 만료되어 멈췄습니다.';
+    return t;
+  }
+  async function bulkSubmit() {
+    var B = S.bulk; if (!B || B.running || B.busy) return;
+    B.busy = true;   // 확인창을 기다리는 동안의 연타도 막는다
+    try {
+      var admin = B.mode === 'admin';
+      var v = DB.bulkValidate(B.rows, { mode: B.mode, regions: bulkRegions(), hqOk: hqEntryOk, maxBytes: ((S.boot.config.max_upload_mb || 10) * 1048576) });
+      if (v.invalid.length) { renderBulk(); toast('입력 오류 ' + v.invalid.length + '줄을 고친 뒤 제출하세요.', 'stop'); return; }
+      if (!v.todo.length) { toast('제출할 줄이 없습니다.', 'stop'); return; }
+      if (admin) {
+        var msg = v.todo.length + '명을 바로 「접수완료」로 등록합니다 (로그인 가능 · TO 사용 · 배정 대상). 표 위에서부터 차례로 접수되며 이 순서가 TO 순번이 됩니다.';
+        var per = {}; v.todo.forEach(function (r) { var h = String(r.hq).replace(/\s+/g, ''); per[h] = (per[h] || 0) + 1; });
+        Object.keys(per).forEach(function (h) {
+          var t = (A.toByHq || {})[h]; if (!t) return;
+          var base = (t.continuing || 0) + (t.confirmed || 0);
+          if (base + per[h] > t.limit) msg += '\n\nTO 초과 예상: ' + h + ' (계속 ' + (t.continuing || 0) + ' · 확정 ' + (t.confirmed || 0) + ' · 입력 ' + per[h] + ' / 한도 ' + t.limit + ')';
+        });
+        if (!(A.cont && A.cont.reviewed)) msg += '\n\n계속 사용자 검토 전입니다. 이후 계속 사용자 반영으로 TO 밖이 될 수 있습니다.';
+        if (!window.confirm(msg)) return;
+      } else {
+        if (!(await confirmNotices())) return;
+        var t2 = S.hqTo;
+        if (t2) {
+          var left = t2.limit - (t2.total !== undefined ? t2.total : (t2.continuing || 0) + t2.confirmed + t2.waiting);
+          if (v.todo.length > left && !window.confirm(t2.hq + ' 남은 자리 ' + Math.max(0, left) + '명보다 많은 ' + v.todo.length + '명을 신청합니다. 넘는 인원은 「배정 대기」로 접수됩니다(표 위쪽부터 먼저 접수). 계속할까요?')) return;
+        }
+      }
+      B.running = true; B.stop = false; B.summary = null; B.runTotal = v.todo.length; B.runDone = 0; B.cur = '';
+      window.addEventListener('beforeunload', bulkUnload);
+      renderBulk();
+      var out = null;
+      try {
+        out = await DB.bulkRun(B.rows, {
+          send: async function (r) {
+            var regions = [r.r1, r.r2, r.r3].filter(Boolean), file;
+            if (r.file) file = { name: r.file.name, type: r.file.type, base64: await DB.fileToBase64(r.file) };
+            if (admin) {
+              var p1 = { no: r.no, name: r.name, hq: r.hq, br: r.br, phone: r.phone, regions: regions, bulk: true };
+              if (file) p1.file = file;
+              return call('admin.applyDirect', p1);
+            }
+            return call('apply.submit', { type: '신규', new_target: { no: r.no, name: r.name, phone: r.phone, br: r.br }, regions: regions, file: file, bulk: true });
+          },
+          onUpdate: paintBulk,
+          shouldStop: function () { return B.stop || !S.me; }
+        });
+      } catch (e) { toast(e.message, 'stop'); }
+      finally { B.running = false; window.removeEventListener('beforeunload', bulkUnload); }
+      if (out) {
+        B.summary = { text: bulkSummaryText(out), warn: !!(out.fail || out.unknown || out.left || out.stopped) };
+        toast(B.summary.text, B.summary.warn ? 'stop' : 'ok');
+      }
+      if (S.bulk !== B || !S.me) return;
+      renderBulk();
+      if (activePanel() === 'apply') { if (admin) await renderInbox(); else await renderApply(); }
+    } finally { B.busy = false; }
+  }
+  function bindBulkToggle(el) {
+    el.querySelectorAll('[data-bulk-toggle]').forEach(function (b) { b.addEventListener('click', function () {
+      var B = bulkEnsure();
+      if (B.running) { toast('제출 중입니다. 끝난 뒤 다시 시도해 주세요.', 'stop'); return; }
+      B.open = !B.open;
+      if (B.open) { S.applyFormType = null; S.pendingFile = null; S.resubmit = null; }
+      renderApply();
+    }); });
   }
 
   async function renderApply() {
@@ -664,9 +909,10 @@
       '<div class="kpi warn"><span class="kpi-label">제외 신청</span><span class="kpi-value mono">' + cnt.ex + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">진행 중</span><span class="kpi-value mono">' + cnt.ing + '<small>건</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">접수완료</span><span class="kpi-value mono">' + cnt.done + '<small>건</small></span></div></div>' +
-      '<div class="btn-row"><button class="btn" type="button" data-open="신규">산하 대리 신규 신청</button><button class="btn-ghost" type="button" data-open="제외">산하 대리 제외 신청</button></div>' +
+      '<div class="btn-row"><button class="btn" type="button" data-open="신규">산하 대리 신규 신청</button><button class="btn-ghost" type="button" data-open="제외">산하 대리 제외 신청</button><button class="btn-ghost" type="button" data-bulk-toggle>여러 명 한 번에 대리 신청</button></div>' +
       '<p class="helper">대리 신청은 신청자 정보(GP 사용인번호·이름·휴대폰)를 입력해 올립니다.<br>관리 표에는 이번 달 신청·계속·배정 기록이 있는 사람만 나옵니다.</p>' + '</div>';
-    if (S.applyFormType) html += applyFormHtml(S.applyFormType, users);
+    if (S.bulk && S.bulk.open && S.bulk.mode === 'manager') html += bulkSecHtml('manager');
+    else if (S.applyFormType) html += applyFormHtml(S.applyFormType, users);
     html += '<div class="table-wrap"><table><thead><tr><th>사용인</th><th>구분</th><th>접수일</th><th>희망지역</th><th>진행상태</th><th>사유 · 메모</th><th></th></tr></thead><tbody>';
     if (!rows.length) html += '<tr><td colspan="7" class="dash">이번 달 신청·계속·배정 기록이 있는 산하 사용자가 없습니다.</td></tr>';
     rows.forEach(function (r) {
@@ -681,12 +927,16 @@
     html += '</tbody></table></div><p class="helper">승인·반려·배정 처리는 실무자가 합니다. 관리직은 산하 신청 올리기, 보완 건 다시 올리기, 접수·보완 상태 취소까지만 할 수 있습니다.</p>';
     el.innerHTML = html;
     bindApplyForm(data);
-    gateButtons(el, 'apply', '[data-open], #a-submit');
+    bindBulkToggle(el);
+    if ($('bulk-sec')) bindBulk($('bulk-sec'));
+    gateButtons(el, 'apply', '[data-open], #a-submit, [data-bulk-toggle], [data-bulk-run]');
   }
 
   function bindApplyForm(data) {
     var el = $('apply');
     el.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () {
+      if (S.bulk && S.bulk.running) { toast('일괄 제출 중입니다. 끝난 뒤 다시 시도해 주세요.', 'stop'); return; }
+      if (S.bulk) S.bulk.open = false;   // 단건 폼과 일괄 표는 동시에 열지 않는다 (입력은 유지)
       S.applyFormType = b.dataset.open; S.applySelf = b.dataset.self === '1'; S.pendingFile = null; S.resubmit = null; renderApply().then(function () { var f = $('a-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }); });
     el.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', function () { cancelApplication(b.dataset.cancel); }); });
     el.querySelectorAll('[data-reopen]').forEach(function (b) { b.addEventListener('click', function () {
@@ -722,6 +972,7 @@
     var target = e.target.dataset.target || 'apply';
     e.target.dataset.target = '';
     if (target === 'public') return onPublicFile(e);
+    if (target === 'bulk') return onBulkFile(e);
     return onApplyFile(e);
   }
   $('cam-input').addEventListener('change', onAnyFile);
@@ -987,44 +1238,54 @@
     function add(label, state, msg) { checks.push({ label: label, state: state, msg: msg }); if (state === 'fail') fatal = true; }
     if (!/\.xlsx$/i.test(fileName)) { add('파일 형식', 'fail', '파일 형식이 맞지 않습니다. 배정받은 엑셀(.xlsx) 파일을 올려주세요.'); return { ok: false, checks: checks }; }
     add('파일 형식', 'pass', '.xlsx');
-    // 수식 셀은 서버가 받지 않는다 → 어느 시트든 수식이 있으면 위치를 알려 주고 바로 멈춘다
+    // 수식 셀은 서버가 받지 않는다 → 읽는 시트(피드백 시트·순서 오류 시트·제목행 오류 시트)에 수식이 있으면 위치를 알려 주고 멈춘다. 무시하는 시트의 셀 내용은 보지 않는다.
     var fcells = [];
-    wb.SheetNames.forEach(function (name) { var sh = wb.Sheets[name] || {}; Object.keys(sh).forEach(function (key) { if (key.charAt(0) !== '!' && sh[key] && sh[key].f) fcells.push((wb.SheetNames.length > 1 ? name + ' ' : '') + key); }); });
-    if (fcells.length) {
-      var where = fcells.slice(0, 5).join(', ') + (fcells.length > 5 ? ' 외 ' + (fcells.length - 5) + '개' : '');
-      add('수식', 'fail', '수식이 들어 있는 셀이 있습니다 (' + where + '). 수식을 지우고 값을 직접 입력해 저장한 뒤 다시 올려 주세요.');
-      return { ok: false, checks: checks, formula: where };
-    }
-    // 열 제목이 양식과 같은 시트를 전부 읽는다 (개인 파일 '피드백' 시트 · 사람별 시트 · 합본 시트). 나머지 시트(상세·요약 등)는 무시.
-    var used = [], orderBad = [], invalidSheets = [], rows = [], header = FB_HEADERS.slice();
+    function noteFormulas(name) { var sh = wb.Sheets[name] || {}; Object.keys(sh).forEach(function (key) { if (key.charAt(0) !== '!' && sh[key] && sh[key].f) fcells.push((wb.SheetNames.length > 1 ? name + ' ' : '') + key); }); }
+    // 열 제목이 양식과 같은 시트를 전부 읽는다 (개인 파일 '피드백' 시트 · 사람별 시트 · 합본 시트). 열 제목이 다른 시트(요약·메모 등)는 읽지 않고 안내만 한다.
+    // 양식 열 이름이 모두 있는데 순서만 다른 시트는 무시하면 그 사람들이 미제출이 되므로 거부한다.
+    var used = [], orderBad = [], titleBad = [], invalidSheets = [], ignored = [], rows = [], header = FB_HEADERS.slice();
     // 새 6열 양식, 또는 이미 배포된 7열(담당자명 포함) 양식. 1행이 둘 중 어느 쪽과 정확히 같은지로 판별하고 새 6열 순서로 환산한다.
     var LEGACY7 = ['계약번호', '고객명', '담당자명', '사용인번호', '컨택일자', '컨택결과', '상세내용'], LEGACY7_IDX = [3, 0, 1, 4, 5, 6];
     function prefixSame(hdr, spec) { return spec.every(function (c, i) { return hdr[i] === c; }); }
     wb.SheetNames.forEach(function (name) {
       var aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
-      var hdr = (aoa[0] || []).map(function (c) { return String(c).trim(); });
-      var nonempty = aoa.some(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
-      if (!nonempty) return;
+      function blankRow(r) { return !r.some(function (c) { return String(c).trim() !== ''; }); }
+      var base = 0; while (base < aoa.length && blankRow(aoa[base])) base++;   // 서버처럼 첫 비어 있지 않은 행을 열 제목으로 본다
+      if (base >= aoa.length) return;
+      var hdr = aoa[base].map(function (c) { return String(c).trim(); });
       var legacy = !prefixSame(hdr, FB_HEADERS) && prefixSame(hdr, LEGACY7);
       var exact = prefixSame(hdr, FB_HEADERS) || legacy;
       if (!exact) {
-        if (!FB_HEADERS.every(function (c) { return hdr.indexOf(c) >= 0; })) invalidSheets.push(name); else orderBad.push(name);
+        function hasAllNames(h) { return FB_HEADERS.every(function (c) { return h.indexOf(c) >= 0; }) || LEGACY7.every(function (c) { return h.indexOf(c) >= 0; }); }
+        if (hasAllNames(hdr)) { orderBad.push(name); noteFormulas(name); return; }
+        // 첫 행은 양식이 아니지만 아래쪽 행에 양식 열 이름이 모두 있으면(위쪽 제목행) 무시하면 그 사람들이 조용히 빠지므로 거부
+        var below = aoa.slice(base + 1).some(function (r) { return hasAllNames(r.map(function (c) { return String(c).trim(); })); });
+        if (below) { titleBad.push(name); noteFormulas(name); return; }
+        ignored.push(name);
         return;
       }
+      noteFormulas(name);
       var width = legacy ? LEGACY7.length : FB_HEADERS.length;
       var extra = aoa.some(function (r) { return r.slice(width).some(function (c) { return String(c).trim() !== ''; }); });
       if (extra) { invalidSheets.push(name + ' (추가 열 포함)'); return; }
       used.push(name);
-      aoa.slice(1).forEach(function (r, k) {
+      aoa.slice(base + 1).forEach(function (r, k) {
         if (!r.some(function (c) { return String(c).trim() !== ''; })) return;
         var rr = legacy ? LEGACY7_IDX.map(function (i) { return r[i] === undefined ? '' : r[i]; }) : r.slice(0, FB_HEADERS.length);
-        rows.push({ r: rr, where: name + ' ' + (k + 2) + '행' });
+        rows.push({ r: rr, where: name + ' ' + (base + k + 2) + '행' });
       });
     });
+    if (fcells.length) {
+      var where = fcells.slice(0, 5).join(', ') + (fcells.length > 5 ? ' 외 ' + (fcells.length - 5) + '개' : '');
+      add('수식', 'fail', '수식이 들어 있는 셀이 있습니다 (' + where + '). 수식을 지우고 값을 직접 입력해 저장한 뒤 다시 올려 주세요.');
+      return { ok: false, checks: checks, formula: where };
+    }
+    if (titleBad.length) { add('열 제목', 'fail', '피드백 양식의 열 제목은 1행에 있어야 합니다. 위쪽 제목·빈 행을 지워 주세요 (시트: ' + titleBad.join(', ') + ').'); return { ok: false, checks: checks }; }
     if (invalidSheets.length) { add('양식', 'fail', '최신 EXE에서 생성한 피드백 양식(' + FB_HEADERS.join(', ') + ')만 제출할 수 있습니다. 확인할 시트: ' + invalidSheets.join(', ')); return { ok: false, checks: checks }; }
     if (orderBad.length) { add('열 제목', 'fail', '양식이 다릅니다. 열 순서가 바뀐 시트: ' + orderBad.join(', ') + '. 원본 양식의 순서를 유지해 주세요.'); return { ok: false, checks: checks }; }
-    if (!used.length) { add('시트', 'fail', "양식 시트를 찾을 수 없습니다. 1행 열 제목이 양식과 같은 시트가 없습니다. (있는 시트: " + wb.SheetNames.join(', ') + ')'); return { ok: false, checks: checks }; }
+    if (!used.length) { add('시트', 'fail', '피드백 양식 시트를 찾을 수 없습니다. 1행 열 제목이 ' + FB_HEADERS.join(', ') + ' 과 같은 시트가 있어야 합니다. (있는 시트: ' + wb.SheetNames.join(', ') + ')'); return { ok: false, checks: checks }; }
     add('시트', 'pass', used.length === 1 ? used[0] : used.length + '개 시트 (' + used.slice(0, 4).join(', ') + (used.length > 4 ? ' …' : '') + ')');
+    if (ignored.length) checks.push({ label: '읽지 않은 시트', state: 'pass', msg: ignored.join(', ') + ' — 열 제목이 피드백 양식과 다름' });
     add('열 제목', 'pass', FB_HEADERS.length + '개 열 일치');
     if (!rows.length) { add('행 수', 'fail', '데이터 행이 없습니다.'); return { ok: false, checks: checks }; }
     var iC = FB_HEADERS.indexOf('계약번호'), iE = FB_HEADERS.indexOf('사용인번호'), iD = FB_HEADERS.indexOf('컨택일자'), iR = FB_HEADERS.indexOf('컨택결과'), iM = FB_HEADERS.indexOf('상세내용');

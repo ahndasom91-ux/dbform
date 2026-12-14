@@ -304,3 +304,44 @@
   .month-chip { display:inline-block; padding:2px 8px; border-radius:999px; background:var(--primary-soft); color:var(--primary); border:1px solid var(--primary-line); font-size:11.5px; font-weight:700; }
   .cfg-grid { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
   @media (max-width:520px) { .cfg-grid { grid-template-columns:1fr; } }
+
+  /* ── 일괄 입력(관리자 직접 입력 · 여러 명 대리 신청) ── */
+  .bulk-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border: 1px dashed var(--primary-line); background: var(--primary-soft); border-radius: 12px; font-size: 12.5px; margin-bottom: 12px; }
+  .bulk-table { min-width: 0; }
+  .bulk-table td { padding: 4px 3px; vertical-align: top; }
+  .bulk-table th { padding: 8px 3px; font-size: 11px; }
+  .bulk-table td input, .bulk-table td select { padding: 4px 6px; font-size: 12px; min-width: 0; }
+  .bulk-table .bk-n { color: var(--muted); text-align: right; }
+  .bulk-table tr.bk-sub[hidden] { display: none; }
+  .bulk-table .bk-res { font-size: 12px; padding: 4px 8px 8px 26px; }
+  .bulk-table .bk-res .cell-sub { display: inline; margin-left: 8px; }
+  .bulk-table .bk-fn { font-size: 11.5px; overflow-wrap: anywhere; }
+  .bulk-table .bk-st { display: block; font-weight: 700; }
+  .bulk-table .bk-st.ok { color: var(--ok); }
+  .bulk-table .bk-st.dup, .bulk-table .bk-st.unknown { color: var(--warn); }
+  .bulk-table .bk-st.fail, .bulk-table .bk-st.invalid { color: var(--stop); }
+  .bulk-table .bk-st.sending { color: var(--info); }
+  .bulk-table tr.st-ok td { background: var(--ok-bg); }
+  .bulk-table td select { max-width: 66px; }
+  .bulk-table .btn-sm { padding: 4px 6px; }
+  .bulk-table tr.st-invalid td, .bulk-table tr.st-fail td { background: var(--stop-bg); }
+  .bulk-table tr.st-dup td, .bulk-table tr.st-unknown td { background: var(--warn-bg); }
+  .bulk-head { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .bulk-progress { height: 8px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+  .bulk-progress-bar { height: 100%; background: var(--primary); border-radius: 999px; transition: width .2s; }
+  @media (max-width: 520px) {
+    .bulk-table { min-width: 0; }
+    .bulk-table thead { display: none; }
+    .bulk-table, .bulk-table tbody { display: block; }
+    .bulk-table tr { display: block; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: var(--card); }
+    .bulk-table td { display: flex; align-items: center; gap: 8px; border-bottom: 0; padding: 3px 0; }
+    .bulk-table td::before { content: attr(data-label); flex: 0 0 84px; font-size: 11.5px; font-weight: 700; color: var(--sub); }
+    .bulk-table td input, .bulk-table td select { flex: 1; width: auto !important; min-width: 0; }
+    .bulk-table .bk-n { text-align: left; font-weight: 700; }
+    .bulk-table .bk-res { flex-wrap: wrap; padding: 3px 0; }
+    .bulk-table .bk-res .cell-sub { display: block; margin-left: 0; }
+    .bulk-table tr.bk-row { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+    .bulk-table tr.bk-row.st-idle { margin-bottom: 10px; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+    .bulk-table tr.bk-sub { margin-top: 0; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+    .bulk-table td select { max-width: none; }
+  }
