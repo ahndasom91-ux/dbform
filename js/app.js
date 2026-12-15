@@ -57,7 +57,15 @@
   function isManager() { return !!S.me && (S.me.manage === true || S.me.role === '관리자'); }   // 관리 메뉴·산하 처리 (본인 전용 로그인·일반 사용인은 false)
   function isAdmin() { return S.me && S.me.role === '관리자'; }
   function statusLabel(a) { if (a.type !== '제외') return a.status; return { '접수완료': '제외완료' }[a.status] || a.status; }
-  function allocLabel(a) { var al = a.alloc; if (!al || !al.status) return ''; if (al.status === '배정') return '배정 ' + al.count + '건'; if (al.status === '보류') return a.type === '제외' ? '' : '보류'; return al.reason ? '미배정 · ' + al.reason : '미배정'; }
+  /* 배정 수량 = 계약자 수(배정고객수). 계약자 수가 기록되지 않은 과거 달은 서버가 계약 건수로 대신 보내며 cust_est:true. 피드백 행 수 검사는 계속 al.count(계약 건수)를 쓴다 */
+  var EST_TIP = '이 달 기록에는 계약자 수(배정고객수)가 없어 계약 건수로 대신 표시한 값입니다. 계약자 수가 아닙니다.';
+  function custOf(al) { var has = al.cust !== undefined && al.cust !== null; return { n: has ? al.cust : al.count, est: !has || al.cust_est === true }; }
+  function custTxt(al) { var c = custOf(al); return c.est ? c.n + '건 (계약 건수)' : c.n + '명'; }
+  function custBoth(al) { var c = custOf(al); return c.est ? '계약 ' + al.count + '건' : '배정 ' + c.n + '명 · 계약 ' + al.count + '건'; }
+  function estMark(est) { return est ? '<sup class="est" title="' + esc(EST_TIP) + '">*</sup>' : ''; }
+  function custCell(n, est) { return n ? n + estMark(est) : '<span class="dash">—</span>'; }
+  var EST_NOTE = '* 표시는 계약자 수가 기록되기 전 배정분이라 계약 건수로 대신 표시한 값입니다 (계약자 수가 아님).';
+  function allocLabel(a) { var al = a.alloc; if (!al || !al.status) return ''; if (al.status === '배정') return '배정 ' + custTxt(al); if (al.status === '보류') return a.type === '제외' ? '' : '보류'; return al.reason ? '미배정 · ' + al.reason : '미배정'; }
   async function call(action, payload) {
     try { return await DB.api(action, payload); }
     catch (e) { if (e.auth === false) { toast('세션이 만료되었습니다. 다시 로그인해 주세요.', 'stop'); logout(); } throw e; }
@@ -602,8 +610,8 @@
       run(async function () { var cur = A.apps.filter(function (x) { return x.id === id; })[0]; if (!cur) throw new Error('신청 ' + id + ' 을(를) 찾을 수 없어 사유를 저장하지 못했습니다. 화면을 새로고침해 주세요.'); await call('admin.setStatus', { ids: [id], status: cur.status, reason: rs }); }, '사유를 저장했습니다.'); }); });
     $('b-sample').addEventListener('click', function () {
       try {
-        var aoa = [['사용인번호', '배정건수', '상태', '미배정사유', '배정월']];
-        A.apps.forEach(function (a) { aoa.push([a.no, a.type === '제외' ? 0 : a.qty, a.type === '제외' ? '보류' : '배정', a.type === '제외' ? '제외 처리' : '', A.month]); });
+        var aoa = [['사용인번호', '배정건수', '배정고객수', '상태', '미배정사유', '배정월']];   // 샘플: 배정건수·배정고객수 모두 신청 수량(실제 값은 PC 도구 출력 사용)
+        A.apps.forEach(function (a) { aoa.push([a.no, a.type === '제외' ? 0 : a.qty, a.type === '제외' ? 0 : a.qty, a.type === '제외' ? '보류' : '배정', a.type === '제외' ? '제외 처리' : '', A.month]); });
         var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '배정결과');
         XLSX.writeFile(wb, '배정결과요약_' + A.month.replace('-', '') + '_샘플.xlsx');
       } catch (e) { toast('파일 저장에 실패했습니다.', 'stop'); }
@@ -1051,14 +1059,14 @@
       '<div class="kpi"><span class="kpi-label">배정</span><span class="kpi-value mono">' + k.assigned + '<small>명</small></span></div>' +
       '<div class="kpi warn"><span class="kpi-label">미배정</span><span class="kpi-value mono">' + k.un + '<small>명</small></span></div>' +
       '<div class="kpi"><span class="kpi-label">보류</span><span class="kpi-value mono">' + k.hold + '<small>명</small></span></div></div>' +
-      '<div><div class="meter-head"><b>피드백 기재율</b><span class="val"><strong>' + pct + '%</strong> · 배정 ' + k.fbTotal + '건 중 ' + k.fbFilled + '건</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div>';
+      '<div><div class="meter-head"><b>피드백 기재율</b><span class="val"><strong>' + pct + '%</strong> · 계약 ' + k.fbTotal + '건 중 ' + k.fbFilled + '건</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div>';
   }
   function boardRowHtml(r) {
     var u = r.user, al = r.alloc, fb = r.feedback;
     var org = isAdmin() ? [u.hq, u.unit, u.br].filter(Boolean).join(' · ') : (u.br || u.unit || u.hq);
     var h = '<tr><td class="name">' + esc(u.name) + '<span class="cell-sub mono">' + esc(u.no) + ' · ' + esc(org) + '</span></td>';
     if (!al) return h + '<td>' + pillOf(r.applied ? '접수' : '미신청') + '</td><td class="num dash">—</td><td class="num dash">—</td><td class="dash">—</td></tr>';
-    return h + '<td>' + pillOf(al.status) + '</td><td class="num mono">' + (al.count || '<span class="dash">—</span>') + '</td>' +
+    return h + '<td>' + pillOf(al.status) + '</td><td class="num mono">' + (function () { var c = custOf(al); return custCell(c.n, c.est); })() + '</td>' +
       '<td class="num mono">' + (fb ? fb.filled + '/' + fb.total : '<span class="dash">—</span>') + '</td>' +
       '<td class="why">' + (al.reason ? esc(al.reason) : '<span class="dash">—</span>') + '</td></tr>';
   }
@@ -1069,10 +1077,10 @@
     try { data = await call('alloc.list'); } catch (e) { el.innerHTML = errorHtml(e); return; }
     var find = isAdmin() && data.rows.length > 0;
     var h = '<div class="sec"><h2 class="sec-title">' + esc(data.scope) + ' 사용 현황</h2><p class="sec-desc">' + monthKo(data.month) + ' 배정분 기준<b id="bd-kpi-note"></b></p><div id="bd-kpi"></div></div>' +
-      (isManager() && !isAdmin() ? '<hr class="rule"><div class="sec"><h2 class="sec-title">내 배정 현황 <span class="helper">본인</span></h2>' + (data.mine ? '<p class="sec-desc">' + pillOf(data.mine.alloc ? data.mine.alloc.status : '접수') + (data.mine.alloc && data.mine.alloc.count ? ' · ' + data.mine.alloc.count + '건' : '') + (data.mine.alloc && data.mine.alloc.reason ? ' · ' + esc(data.mine.alloc.reason) : '') + '</p>' : '<p class="sec-desc">본인 신청·배정 기록이 없습니다. 관리 역할만으로는 배정 대상이 아닙니다.</p>') + '</div>' : '') +
+      (isManager() && !isAdmin() ? '<hr class="rule"><div class="sec"><h2 class="sec-title">내 배정 현황 <span class="helper">본인</span></h2>' + (data.mine ? '<p class="sec-desc">' + pillOf(data.mine.alloc ? data.mine.alloc.status : '접수') + (data.mine.alloc && data.mine.alloc.count ? ' · ' + custTxt(data.mine.alloc) : '') + (data.mine.alloc && data.mine.alloc.reason ? ' · ' + esc(data.mine.alloc.reason) : '') + '</p>' : '<p class="sec-desc">본인 신청·배정 기록이 없습니다. 관리 역할만으로는 배정 대상이 아닙니다.</p>') + '</div>' : '') +
       '<hr class="rule"><div class="sec"><h2 class="sec-title">' + (isManager() ? '산하 배정 대상자' : '내 배정 현황') + '</h2>' + (find ? boardFindHtml(data.rows) : '') +
-      '<div class="table-wrap"><table><thead><tr><th>대상자</th><th>상태</th><th style="text-align:right">배정</th><th style="text-align:right">피드백</th><th>비고</th></tr></thead><tbody id="bd-body"></tbody></table></div>' +
-      '<p class="helper">미배정·보류 사유는 배정 담당자가 입력한 내용이 그대로 표시됩니다. 고객 계약정보는 이 사이트에 저장되지 않으며 건수만 보입니다.</p></div>';
+      '<div class="table-wrap"><table><thead><tr><th>대상자</th><th>상태</th><th style="text-align:right" title="배정 계약자 수(명)">배정(명)</th><th style="text-align:right">피드백</th><th>비고</th></tr></thead><tbody id="bd-body"></tbody></table></div>' +
+      '<p class="helper">미배정·보류 사유는 배정 담당자가 입력한 내용이 그대로 표시됩니다. 고객 계약정보는 이 사이트에 저장되지 않으며 건수만 보입니다.<br>배정(명)은 배정받은 계약자 수입니다. 피드백 칸의 숫자는 계약 건수(계약 행 수) 기준입니다. ' + EST_NOTE + '</p></div>';
     el.innerHTML = h;
     function paint() {
       var f = find ? { q: $('bd-q').value.trim(), hq: $('bd-hq').value, st: $('bd-st').value } : {};
@@ -1101,7 +1109,7 @@
     var waiting = review.rows.filter(function (f) { return f.review === '검토중' && !f.image; }).length, waitingImg = review.rows.filter(function (f) { return f.review === '검토중' && f.image; }).length;
     h += '<div class="sec"><h2 class="sec-title">피드백 검토함 <span class="helper">' + monthKo(review.month) + '</span></h2><p class="sec-desc">업로드 때 양식 검사는 끝난 파일입니다. 내용을 열어 확인한 뒤 <b>확인완료</b>를 눌러야 사용자 화면이 「제출완료」로 바뀝니다.</p>' +
       '<div class="bulkbar"><span>검토 대기 <span class="cnt">' + waiting + '</span>건' + (waitingImg ? ' · 이미지 <span class="cnt">' + waitingImg + '</span>건은 직접 열어 보고 개별 확인' : '') + '</span><button class="btn btn-sm" type="button" id="fb-all-ok"' + (waiting ? '' : ' disabled') + '>검토중 전건 확인완료' + (waitingImg ? ' (이미지 제외)' : '') + '</button></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>사용인</th><th style="text-align:right">배정</th><th style="text-align:right">기재</th><th>최근 제출</th><th>파일</th><th>상태</th><th>처리</th></tr></thead><tbody>';
+      '<div class="table-wrap"><table><thead><tr><th>사용인</th><th style="text-align:right" title="계약 건수 = 피드백 행 수">계약 건수</th><th style="text-align:right">기재</th><th>최근 제출</th><th>파일</th><th>상태</th><th>처리</th></tr></thead><tbody>';
     if (!review.rows.length) h += '<tr><td colspan="7" class="dash">제출된 피드백이 없습니다.</td></tr>';
     review.rows.forEach(function (f, i) {
       h += '<tr><td class="name">' + esc(f.name) + '<span class="cell-sub">' + esc([f.hq, f.br].filter(Boolean).join(' · ')) + '</span>' + (function () { var m = ((managers || {})[f.hq] || []).filter(function (x) { return x.role === '본부장'; })[0]; return m ? '<span class="cell-sub">본부장 ' + esc(m.name) + (m.contact ? ' · ' + esc(m.contact) : '') + '</span>' : ''; })() + '</td><td class="num mono">' + f.count + '</td><td class="num mono">' + (f.image ? '<span class="chip">이미지</span>' : f.filled) + '</td><td class="mono">' + esc(f.at.slice(5, 16).replace('T', ' ')) + '<span class="cell-sub">v' + f.ver + (f.by ? ' · ' + esc(f.by) : '') + '</span></td>' +
@@ -1150,14 +1158,14 @@
       if (!data.mails.length) h += '<tr><td colspan="5" class="dash">발송 기록이 없습니다.</td></tr>';
       data.mails.forEach(function (m) { h += '<tr><td class="mono">' + esc(String(m['발송일시']).slice(5, 16).replace('T', ' ')) + '</td><td>' + esc(m['분리단위']) + '</td><td class="name">' + esc(m['대상']) + '</td><td class="mono">' + esc(m['수신자']) + '</td><td class="num mono">' + esc(m['건수']) + '</td></tr>'; });
       h += '</tbody></table></div></div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출 현황</h2>' +
-        '<div class="table-wrap"><table><thead><tr><th>대상자</th><th style="text-align:right">배정</th><th style="text-align:right">기재</th><th>검토상태</th><th>최근 제출</th></tr></thead><tbody>';
+        '<div class="table-wrap"><table><thead><tr><th>대상자</th><th style="text-align:right" title="계약 건수 = 피드백 행 수">계약 건수</th><th style="text-align:right">기재</th><th>검토상태</th><th>최근 제출</th></tr></thead><tbody>';
       if (!data.rows.length) h += '<tr><td colspan="5" class="dash">이번 달 배정된 사용자가 없습니다.</td></tr>';
       data.rows.forEach(function (r) { h += '<tr><td class="name">' + esc(r.user.name) + '<span class="cell-sub">' + esc(r.user.br || r.user.unit) + '</span></td><td class="num mono">' + r.count + '</td><td class="num mono">' + (r.image ? '이미지' : r.filled) + '</td><td>' + pillOf(r.review) + (r.image ? '<span class="cell-sub">이미지 제출 · 관리자 확인</span>' : '') + '</td><td class="mono">' + (r.at ? esc(r.at.slice(5, 16).replace('T', ' ')) + ' <span class="cell-sub">v' + r.ver + (r.by ? ' · ' + esc(r.by) : '') + (r.note ? ' · ' + esc(r.note) : '') + '</span>' : '<span class="dash">—</span>') + '</td></tr>'; });
       h += '</tbody></table></div><p class="helper">피드백 파일 자체는 Drive 에만 저장되고 관리자만 엽니다. 여기에는 건수와 검토상태만 표시됩니다.</p></div>';
       // 관리직 대리 제출: 산하 사용인 피드백을 모아서 올림
       var ownAl = data.alloc;
       var ownHtml = isAdmin() ? '' : '<div class="sec"><h2 class="sec-title">내 피드백 <span class="helper">본인</span></h2>' + (ownAl && ownAl.status === '배정'
-        ? '<p class="sec-desc">' + monthKo(month) + ' 배정분 ' + ownAl.count + '건 · ' + (data.history && data.history[0] ? '최근 제출 v' + data.history[0].ver + ' ' + pillOf(data.history[0].state) : '아직 제출 전') + ' — 아래 업로드에 <b>본인 파일을 함께</b> 올리면 본인 제출로 기록됩니다 (산하 대리 제출과 구분).</p><div class="btn-row"><button class="btn-ghost" type="button" id="f-resend"' + (data.resend_requested ? ' disabled' : '') + '>' + (data.resend_requested ? '재발송 요청됨' : '내 배정목록 메일 재발송 요청') + '</button></div>' + imageSubmitHtml(true)
+        ? '<p class="sec-desc">' + monthKo(month) + ' 배정분 ' + custBoth(ownAl) + ' · ' + (data.history && data.history[0] ? '최근 제출 v' + data.history[0].ver + ' ' + pillOf(data.history[0].state) : '아직 제출 전') + ' — 아래 업로드에 <b>본인 파일을 함께</b> 올리면 본인 제출로 기록됩니다 (산하 대리 제출과 구분).</p><div class="btn-row"><button class="btn-ghost" type="button" id="f-resend"' + (data.resend_requested ? ' disabled' : '') + '>' + (data.resend_requested ? '재발송 요청됨' : '내 배정목록 메일 재발송 요청') + '</button></div>' + imageSubmitHtml(true)
         : '<p class="sec-desc">본인 배정 기록이 없습니다. 관리 역할만으로는 피드백 제출 대상이 아닙니다.</p>') + '</div><hr class="rule">';
       var canUploadM = data.rows.some(function (r) { return r.count > 0; }) || !!(ownAl && ownAl.status === '배정');
       h += '<hr class="rule"><div class="sec"><h2 class="sec-title">피드백 모아서 제출 <span class="helper">(산하 사용인 대리)</span></h2>' +
@@ -1165,7 +1173,7 @@
         '<div class="note"><b>업로드 전에 자동으로 확인하는 것</b><ul>' +
         '<li>파일 형식: <span class="mono">.xlsx</span> · 1행 열 제목이 아래와 순서까지 같은 시트만 읽습니다 (그 외 시트는 무시)</li>' +
         '<li>사용인번호 열이 비어 있는 행이 있으면 받지 않습니다 · 계약번호 열은 수정 금지</li>' +
-        '<li>사람마다 행 수 = 그 사람의 배정 건수 · 내 범위 밖이거나 배정이 없는 사람은 제외하고 나머지만 접수</li>' +
+        '<li>사람마다 행 수 = 그 사람의 계약 건수(계약 행 수, 배정 계약자 수와 다를 수 있음) · 내 범위 밖이거나 배정이 없는 사람은 제외하고 나머지만 접수</li>' +
         '<li>컨택결과: ' + esc(cfg.feedback_results.join(' / ')) + ' · 컨택일자: 2026-11-05 형식</li></ul>' +
         '<div class="chips" style="margin-top:8px">' + cfg.feedback_headers.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') + '</div></div>' +
         '<div class="upload-box"><button class="upload-btn" type="button" id="f-pick"' + (canUploadM ? '' : ' disabled') + '>📊 피드백 엑셀 선택<small>' + (canUploadM ? '검사 통과한 사람 분만 제출됩니다' : '이번 달 배정된 사용인이 없습니다') + '</small></button></div>' +
@@ -1185,7 +1193,7 @@
     var h2 = '<div class="sec"><h2 class="sec-title">내 배정목록</h2>';
     if (al && al.status === '배정') {
       var viaOrg = mail && String(mail['분리단위'] || '사용인') !== '사용인';
-      h2 += '<div class="result ' + (mail ? 'ok' : 'warn') + '"><div class="result-top"><div class="result-who">' + monthKo(month) + ' 배정분 <span>· ' + al.count + '건</span></div>' + pillOf(mail ? '메일 발송 완료' : '발송 준비 중') + '</div>' +
+      h2 += '<div class="result ' + (mail ? 'ok' : 'warn') + '"><div class="result-top"><div class="result-who">' + monthKo(month) + ' 배정분 <span>· ' + custBoth(al) + '</span></div>' + pillOf(mail ? '메일 발송 완료' : '발송 준비 중') + '</div>' +
         (mail ? '<dl class="kv"><div class="kv-row"><dt>발송일시</dt><dd class="mono">' + esc(String(mail['발송일시']).replace('T', ' ')) + '</dd></div>' +
                 (viaOrg ? '<div class="kv-row"><dt>발송 대상</dt><dd>' + esc(mail['대상']) + ' ' + esc(mail['분리단위']) + '장 <span class="helper">(배정목록은 소속 ' + esc(mail['분리단위']) + '장에게 전달됩니다. ' + esc(mail['분리단위']) + '장에게 받아 주세요.)</span></dd></div>' : '') +
                 (mail['수신자'] ? '<div class="kv-row"><dt>수신</dt><dd class="mono">' + esc(mail['수신자']) + '</dd></div>' : '') + '</dl>' : '<p class="sec-desc" style="margin:0">배정목록은 메일로 발송됩니다. 발송되면 여기에 기록이 표시됩니다.</p>') +
@@ -1198,8 +1206,8 @@
     h2 += '</div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출</h2><p class="sec-desc">메일로 받은 배정 엑셀에 <b>컨택일자 · 컨택결과 · 상세내용</b>을 기재한 뒤 <b>그 파일 그대로</b> 올립니다. 엑셀로 올리면 자동 검사 후 바로 접수됩니다. 사진(이미지)으로도 낼 수 있지만 관리자가 직접 확인한 뒤에 반영됩니다.</p>';
     if (last) {
       var total = al ? al.count : last.rows, pct = total ? Math.round(last.filled / total * 100) : 0;
-      if (last.image) h2 += '<div class="meter-head"><b>제출 방식</b><span class="val"><strong>이미지 ' + last.imgs + '장</strong> · 배정 ' + total + '건 · ' + pillOf(last.state) + (last.state === '검토중' ? '<span class="cell-sub">이미지(관리자 확인 대기)</span>' : '') + '</span></div>';
-      else h2 += '<div><div class="meter-head"><b>기재 진행률</b><span class="val"><strong>' + last.filled + '건</strong> / 배정 ' + total + '건 · ' + pillOf(last.state) + '</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div>';
+      if (last.image) h2 += '<div class="meter-head"><b>제출 방식</b><span class="val"><strong>이미지 ' + last.imgs + '장</strong> · 계약 ' + total + '건 · ' + pillOf(last.state) + (last.state === '검토중' ? '<span class="cell-sub">이미지(관리자 확인 대기)</span>' : '') + '</span></div>';
+      else h2 += '<div><div class="meter-head"><b>기재 진행률</b><span class="val"><strong>' + last.filled + '건</strong> / 계약 ' + total + '건 · ' + pillOf(last.state) + '</span></div><div class="meter"><div class="meter-fill" style="width:' + pct + '%"></div></div></div>';
       if (last.state === '보완필요') h2 += '<div class="reason"><b>보완 요청</b><br>' + esc(last.note) + '<br><span class="helper">수정한 파일을 다시 올리면 검토가 다시 시작됩니다.</span></div>';
       else if (last.state === '검토중' && last.image) h2 += '<div class="note info"><b>관리자 검토 중 · 이미지(관리자 확인 대기)</b>이미지로 제출되어 자동 검사를 하지 않았습니다. 관리자가 직접 확인하면 「제출완료」로 바뀝니다. (시간이 걸릴 수 있습니다)</div>';
       else if (last.state === '검토중') h2 += '<div class="note info"><b>관리자 검토 중</b>양식 검사를 통과해 접수되었습니다. 관리자가 내용을 확인하면 「제출완료」로 바뀝니다.</div>';
@@ -1210,7 +1218,7 @@
     h2 += '<div class="note"><b>업로드 전에 자동으로 확인하는 것</b><ul>' +
       '<li>파일 형식: <span class="mono">.xlsx</span> 만 가능</li>' +
       '<li>1행 열 제목이 아래와 순서까지 같은 시트를 읽습니다 (보통 <span class="mono">' + esc(cfg.feedback_sheet) + '</span> 시트)</li>' +
-      '<li>행 수 = 배정 건수' + (canUpload ? ' (' + al.count + '건)' : '') + ' · 계약번호 열은 수정 금지</li>' +
+      '<li>행 수 = 계약 건수' + (canUpload ? ' (' + al.count + '건)' : '') + ' · 계약번호 열은 수정 금지</li>' +
       '<li>컨택결과: ' + esc(cfg.feedback_results.join(' / ')) + ' · 컨택일자: 2026-11-05 형식</li></ul>' +
       '<div class="chips" style="margin-top:8px">' + cfg.feedback_headers.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') + '</div></div>' +
       '<div class="upload-box"><button class="upload-btn" type="button" id="f-pick"' + (canUpload ? '' : ' disabled') + '>📊 피드백 엑셀 선택<small>' + (canUpload ? '검사 통과 후에만 제출됩니다' : '이번 달 배정이 없어 제출할 수 없습니다') + '</small></button></div>' +
@@ -1312,7 +1320,7 @@
     if (badR.length) add('컨택결과', 'fail', '컨택결과는 (' + FB_RESULTS.join(' / ') + ') 중 하나여야 합니다. (' + few(badR) + ')'); else add('컨택결과', 'pass', '허용값 확인');
     if (badD.length) add('컨택일자', 'fail', '컨택일자 형식이 올바르지 않습니다 (예: 2026-11-05). (' + few(badD) + ')'); else add('컨택일자', 'pass', '날짜 형식 확인');
     if (fatal) return { ok: false, checks: checks };
-    // 사람별 대조: 본인(사용인) 또는 범위 안 사용인(관리직), 이번 달 배정, 행 수 = 배정 건수
+    // 사람별 대조: 본인(사용인) 또는 범위 안 사용인(관리직), 이번 달 배정, 행 수 = 계약 건수(allocations 배정건수)
     var expect = {};
     if (isManager()) (S.feed && S.feed.rows || []).forEach(function (x) { expect[String(x.user.no)] = { name: x.user.name, count: x.count }; });
     if (S.feed && S.feed.alloc && S.feed.alloc.status === '배정' && !isAdmin()) expect[String(S.me.no)] = { name: S.me.name, count: S.feed.alloc.count };   // 본인(관리직 포함)
@@ -1320,7 +1328,7 @@
     order.forEach(function (no) {
       var g = byNo[no], e = expect[no], item = { no: no, name: e ? e.name : '', rows: g.rows.length, filled: g.filled, empty: g.empty };
       if (!e) { item.skip = isManager() ? '내 범위의 하위 직책 계정이 아니거나 배정이 없음' : '본인 사용인번호가 아님'; }
-      else if (e.count > 0 && g.rows.length !== e.count) { item.skip = '행 수 불일치 (배정 ' + e.count + '건 · 파일 ' + g.rows.length + '행)'; }
+      else if (e.count > 0 && g.rows.length !== e.count) { item.skip = '행 수 불일치 (계약 ' + e.count + '건 · 파일 ' + g.rows.length + '행)'; }
       else { okRows = okRows.concat(g.rows); filled += g.filled; empty += g.empty; nrows += g.rows.length; }
       people.push(item);
     });
@@ -1468,16 +1476,16 @@
     d.region.forEach(function (r) { h += '<tr><td class="name">' + esc(r.region) + '</td><td class="num mono">' + r.extC.toLocaleString() + '</td><td class="num mono">' + r.extCust.toLocaleString() + '</td><td class="num mono">' + r.asC + '</td><td class="num mono">' + r.asCust + '</td><td>' + meterCell(pct(r.asCust, r.extCust)) + '</td></tr>'; });
     if (d.region.length) h += '<tr><td class="name">합계</td><td class="num mono">' + tot.extC.toLocaleString() + '</td><td class="num mono">' + tot.extCust.toLocaleString() + '</td><td class="num mono">' + tot.asC + '</td><td class="num mono">' + tot.asCust + '</td><td class="mono" style="font-size:12px">' + pct(tot.asCust, tot.extCust) + '%</td></tr>';
     h += '</tbody></table></div></div><hr class="rule">';
-    h += '<div class="sec"><h2 class="sec-title">본부별 사용자 수 <span class="helper">' + esc(d.month) + '</span></h2><div class="table-wrap"><table><thead><tr><th>본부</th><th style="text-align:right">사용인</th><th style="text-align:right">신청</th><th style="text-align:right">배정 인원</th><th style="text-align:right">배정 건수</th><th>사용률</th></tr></thead><tbody>';
+    h += '<div class="sec"><h2 class="sec-title">본부별 사용자 수 <span class="helper">' + esc(d.month) + '</span></h2><div class="table-wrap"><table><thead><tr><th>본부</th><th style="text-align:right">사용인</th><th style="text-align:right">신청</th><th style="text-align:right">배정 인원</th><th style="text-align:right" title="배정받은 계약자 수(명)">배정 계약자 수</th><th>사용률</th></tr></thead><tbody>';
     if (!d.byHq.length) h += '<tr><td colspan="6" class="dash">등록된 사용인이 없습니다.</td></tr>';
-    d.byHq.forEach(function (g) { h += '<tr><td class="name">' + esc(g.hq) + '</td><td class="num mono">' + g.users + '</td><td class="num mono">' + g.applied + '</td><td class="num mono">' + g.assigned + '</td><td class="num mono">' + g.count + '</td><td>' + meterCell(pct(g.assigned, g.users)) + '</td></tr>'; });
-    h += '</tbody></table></div><p class="helper">사용률 = 배정 인원 ÷ 사용인 수. 이 탭은 어드민 관리자에게만 보입니다.</p></div><hr class="rule">';
-    h += '<div class="sec"><h2 class="sec-title">월별 배정 건수</h2><div class="table-wrap"><table><thead><tr><th>본부</th>' + months.map(function (m) { return '<th style="text-align:right">' + m.slice(2).replace('-', '.') + '</th>'; }).join('') + '<th style="text-align:right">합계</th></tr></thead><tbody>';
-    d.byHq.forEach(function (g) { var tot2 = 0; h += '<tr><td class="name">' + esc(g.hq) + '</td>' + months.map(function (m) { var v = g.months[m] || 0; tot2 += v; return '<td class="num mono">' + (v || '<span class="dash">—</span>') + '</td>'; }).join('') + '<td class="num mono"><b>' + tot2 + '</b></td></tr>'; });
+    d.byHq.forEach(function (g) { h += '<tr><td class="name">' + esc(g.hq) + '</td><td class="num mono">' + g.users + '</td><td class="num mono">' + g.applied + '</td><td class="num mono">' + g.assigned + '</td><td class="num mono">' + g.count + estMark(g.count_est) + '</td><td>' + meterCell(pct(g.assigned, g.users)) + '</td></tr>'; });
+    h += '</tbody></table></div><p class="helper">사용률 = 배정 인원 ÷ 사용인 수. 배정 계약자 수 = 배정받은 계약자 수(명). ' + EST_NOTE + ' 이 탭은 어드민 관리자에게만 보입니다.</p></div><hr class="rule">';
+    h += '<div class="sec"><h2 class="sec-title">월별 배정 계약자 수 <span class="helper">명 · 계약자 수 기준</span></h2><div class="table-wrap"><table><thead><tr><th>본부</th>' + months.map(function (m) { return '<th style="text-align:right">' + m.slice(2).replace('-', '.') + '</th>'; }).join('') + '<th style="text-align:right">합계</th></tr></thead><tbody>';
+    d.byHq.forEach(function (g) { var tot2 = 0, est2 = false; h += '<tr><td class="name">' + esc(g.hq) + '</td>' + months.map(function (m) { var v = g.months[m] || 0; tot2 += v; if (v && (g.months_est || {})[m]) est2 = true; return '<td class="num mono">' + custCell(v, (g.months_est || {})[m]) + '</td>'; }).join('') + '<td class="num mono"><b>' + tot2 + '</b>' + estMark(est2) + '</td></tr>'; });
     h += '</tbody></table></div><div class="table-wrap"><table><thead><tr><th>사용자</th>' + months.map(function (m) { return '<th style="text-align:right">' + m.slice(2).replace('-', '.') + '</th>'; }).join('') + '<th style="text-align:right">합계</th></tr></thead><tbody>';
     if (!d.byUser.length) h += '<tr><td colspan="' + (months.length + 2) + '" class="dash">배정 이력이 없습니다.</td></tr>';
-    d.byUser.forEach(function (x) { h += '<tr><td class="name">' + esc(x.user.name) + '<span class="cell-sub">' + esc(x.user.hq + ' · ' + (x.user.br || x.user.unit)) + '</span></td>' + months.map(function (m) { var v = x.months[m] || 0; return '<td class="num mono">' + (v || '<span class="dash">—</span>') + '</td>'; }).join('') + '<td class="num mono"><b>' + x.total + '</b></td></tr>'; });
-    h += '</tbody></table></div></div>';
+    d.byUser.forEach(function (x) { h += '<tr><td class="name">' + esc(x.user.name) + '<span class="cell-sub">' + esc(x.user.hq + ' · ' + (x.user.br || x.user.unit)) + '</span></td>' + months.map(function (m) { var v = x.months[m] || 0; return '<td class="num mono">' + custCell(v, (x.months_est || {})[m]) + '</td>'; }).join('') + '<td class="num mono"><b>' + x.total + '</b>' + estMark(x.total_est) + '</td></tr>'; });
+    h += '</tbody></table></div><p class="helper">월별 숫자는 배정받은 계약자 수(명)입니다. ' + EST_NOTE + '</p></div>';
     el.innerHTML = h;
     $('s-month').addEventListener('change', function () { S.statMonth = $('s-month').value; renderStats(); });
   }
@@ -1538,7 +1546,7 @@
         '<div class="btn-row"><input data-sum="' + p.step + '" placeholder="요약 (예: jis 1,284건)" value="' + esc(p.summary) + '" style="flex:1;min-width:100px"><button class="btn-ghost btn-sm" type="button" data-toggle="' + p.step + '" data-done="' + (p.done ? 1 : 0) + '">' + (p.done ? '완료 해제' : '완료 처리') + '</button></div></div>';
     });
     h += '</div><div class="boundary"><div class="bx local"><b>실무자 PC 에만 두는 것</b><ul><li>인사정보 원본 (주민번호 · 주소 · 계좌)</li><li>DW 추출본 · 필터링 결과 · 배정 결과(고객 계약정보)</li><li>배정본 xlsx (메일 발송용)</li></ul></div>' +
-      '<div class="bx site"><b>사이트에 올라가는 것</b><ul><li><b>사이트 계정·권한 명단</b>: 로그인 계정과 조회 범위(본부·사업단·지점·역할)만 등록합니다. 관리직이 들어 있어도 신청·배정 대상이 되지 않습니다. 실제 배정 대상 = 이번 달 신청(신규·계속) 기록 → PC 도구 관리리스트. 열: 사용인번호 · 이름 · 본부 · 사업단 · 지점 · 역할 · 휴대폰번호(서버가 즉시 해시로 변환) · 위촉상태 · 보험사코드_* · 연락처(관리직만 원문 보관 · 접수함 표시용)</li><li>배정 결과 요약: 사용인번호 · 배정건수 · 상태 · 미배정사유</li><li>지역별 효율 요약: 지역 · 추출계약수 · 추출고객수 · 배정계약수 · 배정고객수</li></ul></div></div><div id="adm-checks"></div></div><hr class="rule">';
+      '<div class="bx site"><b>사이트에 올라가는 것</b><ul><li><b>사이트 계정·권한 명단</b>: 로그인 계정과 조회 범위(본부·사업단·지점·역할)만 등록합니다. 관리직이 들어 있어도 신청·배정 대상이 되지 않습니다. 실제 배정 대상 = 이번 달 신청(신규·계속) 기록 → PC 도구 관리리스트. 열: 사용인번호 · 이름 · 본부 · 사업단 · 지점 · 역할 · 휴대폰번호(서버가 즉시 해시로 변환) · 위촉상태 · 보험사코드_* · 연락처(관리직만 원문 보관 · 접수함 표시용)</li><li>배정 결과 요약: 사용인번호 · 배정건수(계약 행 수, 피드백 행 수 검사 기준) · 배정고객수(계약자 수, 사이트 배정 숫자 표시 기준 · 없으면 빈값) · 상태 · 미배정사유</li><li>지역별 효율 요약: 지역 · 추출계약수 · 추출고객수 · 배정계약수 · 배정고객수</li></ul></div></div><div id="adm-checks"></div></div><hr class="rule">';
 
     /* 메일 기록 */
     h += '<div class="sec"><h2 class="sec-title">배정목록 메일 발송 기록</h2><div class="fields"><div class="row3">' +

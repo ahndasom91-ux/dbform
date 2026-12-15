@@ -4,6 +4,9 @@ DB.TIMEOUT_MS = 25000;
 /* 신청서 제출: 사진 업로드 + 서버의 PDF 변환 + 동시 제출 대기(서버 잠금)가 겹치면 25초를 넘을 수 있어 더 기다린다 */
 DB.SUBMIT_TIMEOUT_MS = 90000;
 DB.SUBMIT_ACTIONS = { 'apply.public': 1, 'apply.submit': 1, 'admin.applyDirect': 1 };
+/* 관리자 일괄 업로드: 수십~수백 행을 서버가 처리하는 시간이 25초를 넘을 수 있어 더 기다린다 */
+DB.LONG_TIMEOUT_MS = 120000;
+DB.LONG_ACTIONS = { 'admin.uploadAllocations': '배정 결과 일괄 반영', 'admin.uploadUsers': '배정자 마스터 업로드' };   // 값 = 처리 끝에 접속·업로드 로그에 남는 동작명
 DB.IMG_MAX_EDGE = 2400;            // 신청서 사진 긴 변(px) — A4 글자·서명이 읽히는 수준
 DB.IMG_QUALITY = 0.85;
 DB.SHRINK_OVER = 1024 * 1024;      // 이보다 작은 사진은 그대로 보낸다
@@ -18,7 +21,8 @@ DB.api = async function (action, payload) {
   var netErr = function (msg) { var er = new Error(msg); er.network = true; return er; };
   var submit = !!DB.SUBMIT_ACTIONS[action];
   if (submit && payload && payload.file) payload = Object.assign({}, payload, { file: await DB.shrinkUploadImage(payload.file) });
-  var ms = submit ? DB.SUBMIT_TIMEOUT_MS : DB.TIMEOUT_MS;
+  var longJob = Object.prototype.hasOwnProperty.call(DB.LONG_ACTIONS, action);
+  var ms = longJob ? DB.LONG_TIMEOUT_MS : (submit ? DB.SUBMIT_TIMEOUT_MS : DB.TIMEOUT_MS);
   var body = JSON.stringify(Object.assign({ token: DB.token() }, payload || {}, { action: action })   /* action 은 맨 뒤 — payload 에 같은 이름이 있어도 API 이름이 덮이지 않게 */);
   var res;
   var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -30,6 +34,7 @@ DB.api = async function (action, payload) {
     if (window.diagShow) diagShow('요청 실패: ' + (e && (e.name + ' ' + e.message)));
     /* 브라우저가 기다리기를 멈춰도 서버는 계속 처리한다 → 제출은 이미 접수됐을 수 있으니 다시 내기 전에 확인하게 한다 */
     if (e && e.name === 'AbortError' && submit) throw netErr('제출 응답이 ' + Math.round(ms / 1000) + '초 안에 오지 않았습니다. 서버에는 이미 접수됐을 수 있으니, 다시 제출하기 전에 첫 화면의 「내 신청 확인하기」(로그인했다면 신청 목록 새로고침)로 접수 여부를 먼저 확인해 주세요.');
+    if (e && e.name === 'AbortError' && longJob) throw netErr('서버 응답이 ' + Math.round(ms / 1000) + '초 안에 오지 않았습니다. 서버에서 계속 처리 중일 수 있습니다. 1~2분 뒤 관리 탭 「접속 · 업로드 로그」에서 \'' + DB.LONG_ACTIONS[action] + ' · 성공\' 기록을 확인하고, 없을 때만 다시 올려 주세요. (같은 파일을 다시 올려도 사람별로 덮어써서 중복되지 않습니다.)');
     if (e && e.name === 'AbortError') throw netErr('서버 응답이 ' + Math.round(ms / 1000) + '초 안에 오지 않았습니다. 네트워크(회사망 차단·광고 차단기)를 확인하고 다시 시도해 주세요.');
     throw netErr('서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요. (' + (e && e.message ? e.message : 'fetch 실패') + ')');
   } finally { if (timer) clearTimeout(timer); }
