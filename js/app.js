@@ -1552,7 +1552,7 @@
     h += '<div class="sec"><h2 class="sec-title">배정목록 메일 발송 기록</h2><div class="fields"><div class="row3">' +
       '<div class="field"><label for="m-unit">분리 단위</label><select id="m-unit"><option selected>본부</option><option>사업단</option><option>지점</option><option>사용인</option></select></div>' +
       '<div class="field"><label for="m-target">대상 (조직명 또는 이름)</label><input id="m-target" list="m-targets" placeholder="리치본부 / 김민준" autocomplete="off"><datalist id="m-targets"></datalist></div>' +
-      '<div class="field"><label for="m-count">배정 건수(계약자)</label><input id="m-count" class="mono" inputmode="numeric" placeholder="12"></div></div>' +
+      '<div class="field"><label for="m-count">배정 건수(계약자)</label><input id="m-count" class="mono" inputmode="numeric" placeholder="예: 10"></div></div>' +
       '<div class="row2"><div class="field"><label for="m-to">수신 메일 (선택 · 기록용, 비워도 됨)</label><input id="m-to" placeholder="비워도 됩니다"></div><div class="field"><label>&nbsp;</label><button class="btn-ghost" type="button" id="m-add">발송 기록 추가</button></div></div></div>' +
       '<div class="table-wrap"><table><thead><tr><th>발송일시</th><th>단위</th><th>대상</th><th>수신</th><th style="text-align:right">배정 건수(계약자)</th><th style="text-align:right">대상 사용인</th><th>담당</th></tr></thead><tbody>';
     if (!A.mails.length) h += '<tr><td colspan="7" class="dash">기록이 없습니다.</td></tr>';
