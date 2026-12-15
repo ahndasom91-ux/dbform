@@ -1154,7 +1154,7 @@
     var month = data.month, cfg = S.boot.config;
     if (isManager()) {
       var h = cautionHtml('배정파일 유의사항', S.boot.notices.file) + '<div class="sec"><h2 class="sec-title">배정목록 발송 현황</h2><p class="sec-desc">배정목록(고객 계약정보)은 메일로 전달됩니다. 이 화면에는 발송 기록만 남습니다.</p>' +
-        '<div class="table-wrap"><table><thead><tr><th>발송일시</th><th>단위</th><th>대상</th><th>수신</th><th style="text-align:right">건수</th></tr></thead><tbody>';
+        '<div class="table-wrap"><table><thead><tr><th>발송일시</th><th>단위</th><th>대상</th><th>수신</th><th style="text-align:right">배정 건수(계약자)</th></tr></thead><tbody>';
       if (!data.mails.length) h += '<tr><td colspan="5" class="dash">발송 기록이 없습니다.</td></tr>';
       data.mails.forEach(function (m) { h += '<tr><td class="mono">' + esc(String(m['발송일시']).slice(5, 16).replace('T', ' ')) + '</td><td>' + esc(m['분리단위']) + '</td><td class="name">' + esc(m['대상']) + '</td><td class="mono">' + esc(m['수신자']) + '</td><td class="num mono">' + esc(m['건수']) + '</td></tr>'; });
       h += '</tbody></table></div></div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출 현황</h2>' +
@@ -1552,9 +1552,9 @@
     h += '<div class="sec"><h2 class="sec-title">배정목록 메일 발송 기록</h2><div class="fields"><div class="row3">' +
       '<div class="field"><label for="m-unit">분리 단위</label><select id="m-unit"><option selected>본부</option><option>사업단</option><option>지점</option><option>사용인</option></select></div>' +
       '<div class="field"><label for="m-target">대상 (조직명 또는 이름)</label><input id="m-target" list="m-targets" placeholder="리치본부 / 김민준" autocomplete="off"><datalist id="m-targets"></datalist></div>' +
-      '<div class="field"><label for="m-count">건수</label><input id="m-count" class="mono" inputmode="numeric" placeholder="12"></div></div>' +
+      '<div class="field"><label for="m-count">배정 건수(계약자)</label><input id="m-count" class="mono" inputmode="numeric" placeholder="12"></div></div>' +
       '<div class="row2"><div class="field"><label for="m-to">수신 메일 (선택 · 기록용, 비워도 됨)</label><input id="m-to" placeholder="비워도 됩니다"></div><div class="field"><label>&nbsp;</label><button class="btn-ghost" type="button" id="m-add">발송 기록 추가</button></div></div></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>발송일시</th><th>단위</th><th>대상</th><th>수신</th><th style="text-align:right">건수</th><th style="text-align:right">대상 사용인</th><th>담당</th></tr></thead><tbody>';
+      '<div class="table-wrap"><table><thead><tr><th>발송일시</th><th>단위</th><th>대상</th><th>수신</th><th style="text-align:right">배정 건수(계약자)</th><th style="text-align:right">대상 사용인</th><th>담당</th></tr></thead><tbody>';
     if (!A.mails.length) h += '<tr><td colspan="7" class="dash">기록이 없습니다.</td></tr>';
     A.mails.forEach(function (m) { h += '<tr><td class="mono">' + esc(String(m['발송일시']).replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(m['분리단위']) + '</td><td class="name">' + esc(m['대상']) + '</td><td class="mono">' + esc(m['수신자']) + '</td><td class="num mono">' + esc(m['건수']) + '</td><td class="num mono">' + (m.covered === undefined ? '-' : (m.covered + (m.covered_assigned !== undefined ? '<span class="cell-sub">배정 ' + m.covered_assigned + '명</span>' : ''))) + '</td><td>' + esc(m['담당자']) + '</td></tr>'; });
     h += '</tbody></table></div><p class="helper">분리 단위를 <b>본부</b>로 두고 본부명만 적어 기록하면, 그 본부 소속 사용인 전원의 화면에 "메일 발송 완료 · 본부장에게 전달" 로 표시됩니다 (사업단·지점도 같음). 사용인 단위는 이름이 일치하는 사람에게만 표시됩니다. 수신 메일 주소는 기록용이라 비워도 됩니다. 「대상 사용인」은 그 기록이 덮는 사용인 수(이번 달 배정자 수)입니다.</p></div><hr class="rule">';
@@ -1625,7 +1625,7 @@
     el.querySelectorAll('[data-toggle]').forEach(function (b) { b.addEventListener('click', function () { var step = +b.dataset.toggle, done = b.dataset.done !== '1', sum = el.querySelector('input[data-sum="' + step + '"]').value.trim(); run(async function () { await call('admin.pipeline', { set: { step: step, done: done, summary: sum } }); }); }); });
 
     /* 메일 */
-    $('m-add').addEventListener('click', function () { var t = $('m-target').value.trim(), c = parseInt($('m-count').value, 10); if (!t || !(c >= 0)) { toast('대상과 건수를 입력해 주세요.', 'stop'); return; } run(async function () { await call('admin.mail', { add: { unit: $('m-unit').value, target: t, count: c, to: $('m-to').value.trim() } }); }, '발송 기록을 추가했습니다.'); });
+    $('m-add').addEventListener('click', function () { var t = $('m-target').value.trim(), c = parseInt($('m-count').value, 10); if (!t || !(c >= 0)) { toast('대상과 배정 건수(계약자)를 입력해 주세요.', 'stop'); return; } run(async function () { await call('admin.mail', { add: { unit: $('m-unit').value, target: t, count: c, to: $('m-to').value.trim() } }); }, '발송 기록을 추가했습니다.'); });
 
     /* 일정 · 공지 */
     (async function () {
