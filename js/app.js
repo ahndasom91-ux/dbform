@@ -1154,7 +1154,7 @@
     var month = data.month, cfg = S.boot.config;
     if (isManager()) {
       var h = cautionHtml('배정파일 유의사항', S.boot.notices.file) + '<div class="sec"><h2 class="sec-title">배정목록 발송 현황</h2><p class="sec-desc">배정목록(고객 계약정보)은 메일로 전달됩니다. 이 화면에는 발송 기록만 남습니다.</p>' +
-        '<div class="table-wrap"><table><thead><tr><th>발송일시</th><th>단위</th><th>대상</th><th>수신</th><th style="text-align:right">배정 건수(계약자)</th></tr></thead><tbody>';
+        '<div class="table-wrap"><table><thead><tr><th>발송일시</th><th>단위</th><th>대상</th><th>수신</th><th style="text-align:right">건수(배정건수)</th></tr></thead><tbody>';
       if (!data.mails.length) h += '<tr><td colspan="5" class="dash">발송 기록이 없습니다.</td></tr>';
       data.mails.forEach(function (m) { h += '<tr><td class="mono">' + esc(String(m['발송일시']).slice(5, 16).replace('T', ' ')) + '</td><td>' + esc(m['분리단위']) + '</td><td class="name">' + esc(m['대상']) + '</td><td class="mono">' + esc(m['수신자']) + '</td><td class="num mono">' + esc(m['건수']) + '</td></tr>'; });
       h += '</tbody></table></div></div><hr class="rule"><div class="sec"><h2 class="sec-title">피드백 제출 현황</h2>' +
