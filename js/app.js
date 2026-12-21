@@ -34,11 +34,17 @@
   function qtyNote(n) { n = parseInt(n, 10); return (n > 0 ? '배정수량은 기본 ' + n + '건이며, ' : '') + '지역별 수량이 부족한 경우 기본 수량보다 적게 배정될 수 있습니다.'; }
   function windowOf(kind) { var w = (S.boot && S.boot.config && S.boot.config.windows) || (P.info && P.info.windows) || {}; return w[kind] || { state: 'always', is_open: true }; }
   function windowLabel(w) { if (!w || w.state === 'always') return '상시 접수'; if (w.open && w.close) return dateKo(w.open) + ' ~ ' + dateKo(w.close); if (w.open) return dateKo(w.open) + '부터'; return dateKo(w.close) + '까지'; }
-  /** 접수 기간 안내 HTML. 열려 있고 기간이 없으면 빈 문자열. */
-  function windowNoteHtml(kind) {
+  /** 「신청서 접수 중」 안내 뒷부분 — 설정 「본부 TO 기본값」(서버 hq_to_default). 값이 없으면(이전 서버) '' → 마감 시각 안내로 대체 */
+  function applyToTail() {
+    var c = (S.boot && S.boot.config) || {}, n = c.hq_to_default;
+    if (n === undefined || n === null || n === '') n = P.info && P.info.hq_to_default;
+    return (n === undefined || n === null || n === '') ? '' : '본부당 신청 가능 TO : ' + n + '명';
+  }
+  /** 접수 기간 안내 HTML. 열려 있고 기간이 없으면 빈 문자열. openTail 을 주면 열려 있을 때 마감 시각 대신 그 문구를 붙인다. */
+  function windowNoteHtml(kind, openTail) {
     var w = windowOf(kind), what = kind === 'apply' ? '신청서' : '피드백';
     if (w.state === 'always') return '';
-    if (w.is_open) return '<div class="note info"><b>' + what + ' 접수 중</b>접수 기간: ' + esc(windowLabel(w)) + (w.close ? ' · ' + esc(dateKo(w.close)) + ' 23:59 마감' : '') + '</div>';
+    if (w.is_open) return '<div class="note info"><b>' + what + ' 접수 중</b>접수 기간: ' + esc(windowLabel(w)) + (openTail ? ' · ' + esc(openTail) : w.close ? ' · ' + esc(dateKo(w.close)) + ' 23:59 마감' : '') + '</div>';
     if (w.state === 'before') return '<div class="note alert"><b>' + what + ' 접수 기간이 아닙니다</b>' + esc(dateKo(w.open)) + '부터 접수합니다. (접수 기간: ' + esc(windowLabel(w)) + ')</div>';
     return '<div class="note alert"><b>' + what + ' 접수가 마감되었습니다</b>' + esc(dateKo(w.close)) + ' 마감 · 접수 기간: ' + esc(windowLabel(w)) + ' · 문의: RP영업지원팀 안다솜 과장</div>';
   }
@@ -172,7 +178,7 @@
   function renderPublicWindow() {
     var box = $('p-window'); if (!box) return;
     var w = windowOf('apply');
-    var html = windowNoteHtml('apply');
+    var html = windowNoteHtml('apply', applyToTail());   // 마감 시각 대신 TO 안내
     box.innerHTML = html; box.hidden = !html; box.className = '';   // note 클래스는 안쪽 div 가 가짐
     if (!w.is_open) { var b = $('p-open'); b.disabled = true; b.innerHTML = '📝 신청서 제출하기 <small style="font-weight:normal;opacity:.85">· 접수 기간이 아닙니다</small>'; }
   }
@@ -867,7 +873,7 @@
     el.innerHTML = loadingHtml();
     var data;
     try { data = await call('apply.list'); } catch (e) { el.innerHTML = errorHtml(e); return; }
-    var html = cautionHtml('유의사항', S.boot.notices.main) + windowNoteHtml('apply');
+    var html = cautionHtml('유의사항', S.boot.notices.main) + windowNoteHtml('apply', applyToTail());
     var apps = data.applications;
 
     if (!isManager()) {
